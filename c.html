@@ -500,8 +500,8 @@ canvas{display:block;width:100%;height:100%;}
       <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(77,208,225,0.3);border-radius:14px;padding:14px 18px;color:#e0f7fa;">
         <div style="font-size:max(17px,1.9vw);font-weight:900;color:#4dd0e1;margin-bottom:6px;">🦐 蝦王</div>
         <div style="font-size:max(12px,1.1vw);line-height:1.6;color:#cfd8dc;">
-          <div><b>被動「蝦群之王」：</b>大招儲存數量 +2（共可存 3 次大招）。</div>
-          <div><b>普攻「蝦群召喚」：</b>必需消耗 3 格普攻能量，在敵人附近召喚 3 條小蝦。小蝦 HP 為蝦王最大 HP 的 40%，攻擊為蝦王攻擊的 10%，小蝦固定移速 5、射程 1。</div>
+          <div><b>被動「蝦群之王」：</b>大招儲存數量 +2（共可存 3 次大招）。每存活 1 條同隊小蝦，大招能量每秒額外自動 +1%（例如存活 3 條小蝦時，連同基礎 +1%，每秒自動 +4%）。</div>
+          <div><b>普攻「蝦群召喚」：</b>必需消耗 3 格普攻能量，在敵人附近召喚 3 條小蝦。小蝦 HP 為蝦王最大 HP 的 50%，攻擊為蝦王攻擊的 30%，小蝦固定移速 5、射程 1。</div>
           <div><b>技能「能量補給」：</b>立即恢復 2 格普攻能量。</div>
           <div><b>大招「蝦群倍增」：</b>使在場同隊所有小蝦的數量翻倍。</div>
           <div style="margin-top:6px;color:#80deea;font-weight:700;">基礎數值：HP 5000、攻擊 500、移速 3、射程 6</div>
@@ -1299,13 +1299,13 @@ class Unit{
   }
 
   spawnSmallShrimp(gx,gy){
-    // 小蝦：HP = 蝦王最大 HP 的 40%（召喚當下快照），攻擊 = 蝦王攻擊的 10%，固定移速 5、射程 1
+    // 小蝦：HP = 蝦王最大 HP 的 50%（召喚當下快照），攻擊 = 蝦王攻擊的 30%，固定移速 5、射程 1
     const m=new Unit(5,this.team,false,gx,gy);
     m.isHero=false; m.isMinion=true; m.isSmallShrimp=true;
     m.shrimpOwner=this; // 記住是哪隻蝦王召喚的，沒敵人時跟隨牠
     m.d={emoji:'🦐',name:'小蝦'};
-    m.maxHp=Math.max(1,this.maxHp*0.40); m.hp=m.maxHp;
-    m.bAtk=this.atk()*0.10; m.bSpd=5; m.bRng=1;
+    m.maxHp=Math.max(1,this.maxHp*0.50); m.hp=m.maxHp;
+    m.bAtk=this.atk()*0.30; m.bSpd=5; m.bRng=1;
     m.eqAtkMul=1; m.eqRngAdd=0; m.eqSpdAdd=0; m.eqDmgRed=0;
     m.ultE=0; m.ultDAcc=0; m.ultTAcc=0;
     units.push(m);
@@ -1624,7 +1624,15 @@ class Unit{
       this.ammoT = this.eqAmmoFast ? 1.4 : 2.0;
     }
 
-    this.ultE=Math.min(this.ultCap||100,this.ultE+1.0*dt);
+    // 🦐 蝦王被動「蝦群之王」第二效果：每存活 1 條同隊小蝦，大招能量每秒額外自動 +1%（同一被動，非另開被動）
+    // 每幀即時重計存活小蝦數（召喚 / 死亡 / 大招翻倍都會即時改變速率），不設固定 tick；
+    // 例：3 條小蝦 = 基礎 1% + 額外 3% = 每秒自動 +4%。小蝦本身不吃此被動。
+    let ultRegenPerSec = 1.0;
+    if(this.hid===5 && !this.isSmallShrimp){
+      const aliveShrimps = units.filter(u=>u.alive&&u.isSmallShrimp&&u.team===this.team).length;
+      ultRegenPerSec += aliveShrimps * 1.0;
+    }
+    this.ultE=Math.min(this.ultCap||100,this.ultE+ultRegenPerSec*dt);
     // 能量海藻：每 5 秒額外自動 +2% 大招能量（不靠造成/承受傷害觸發）
     if(this.eqUltRegen > 0 && this.ultE < 100){
       this.ultRegenT += dt;
