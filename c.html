@@ -500,7 +500,7 @@ canvas{display:block;width:100%;height:100%;}
       <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(77,208,225,0.3);border-radius:14px;padding:14px 18px;color:#e0f7fa;">
         <div style="font-size:max(17px,1.9vw);font-weight:900;color:#4dd0e1;margin-bottom:6px;">🦐 蝦王</div>
         <div style="font-size:max(12px,1.1vw);line-height:1.6;color:#cfd8dc;">
-          <div><b>被動「蝦群之王」：</b>大招儲存數量 +2（共可存 3 次大招）。每存活 1 條同隊小蝦，大招能量每秒額外自動 +1%（例如存活 3 條小蝦時，連同基礎 +1%，每秒自動 +4%）。</div>
+          <div><b>被動「蝦群之王」：</b>大招儲存數量+2(共可存3次大招)。小蝦也計算在金幣獲得，但不計算大招的能量獲得。</div>
           <div><b>普攻「蝦群召喚」：</b>必需消耗 3 格普攻能量，在敵人附近召喚 3 條小蝦。小蝦 HP 為蝦王最大 HP 的 50%，攻擊為蝦王攻擊的 30%，小蝦固定移速 5、射程 1。</div>
           <div><b>技能「能量補給」：</b>立即恢復 2 格普攻能量。</div>
           <div><b>大招「蝦群倍增」：</b>使在場同隊所有小蝦的數量翻倍。</div>
@@ -953,6 +953,8 @@ class Unit{
     this.eqShieldCycle = false; this.eqShieldT = 0; this.eqShield = 0;
     this.eqInvCycle = false; this.eqInvCycleT = 0; this.eqGoldDrain = false;
     this.gold = 100; // 每位英雄各自的金幣（統計視窗用）
+    this.goldDmgAcc = 0; // 🦐 小蝦代打嘅金幣累計（AI 蝦王用：造成 1000 傷 = +50 金幣）
+    this.goldTakenAcc = 0; // 🦐 小蝦代受傷嘅金幣累計（AI 蝦王用：受到 2000 傷 = +30 金幣）
     this.ownedEquip = new Set();
     this.ownedArtifacts = new Set();
     this.aiShopT = 1.5 + Math.random()*2; // AI 買裝倒數
@@ -1020,7 +1022,19 @@ class Unit{
         dy: -0.8
       });
       // Gold for player when taking damage
-      if(this.isPlayer){
+      // 🦐 蝦王被動：小蝦受傷也計算在金幣獲得，歸屬其蝦王（蝦王已死都照計，復活後用得返）
+      if(this.isSmallShrimp){
+        const owner = this.shrimpOwner || units.find(u=>!u.isSmallShrimp&&u.hid===5&&u.team===this.team);
+        if(owner){
+          if(owner.isPlayer){
+            goldTakenAcc += real;
+            while(goldTakenAcc >= 2000){ goldTakenAcc -= 2000; gainGold(30); }
+          } else {
+            owner.goldTakenAcc = (owner.goldTakenAcc||0) + real;
+            while(owner.goldTakenAcc >= 2000){ owner.goldTakenAcc -= 2000; owner.gold += 30; }
+          }
+        }
+      } else if(this.isPlayer){
         goldTakenAcc += real;
         while(goldTakenAcc >= 2000){
           goldTakenAcc -= 2000;
@@ -1035,7 +1049,8 @@ class Unit{
     }
 
     // 尾刀模式：大招能量的傷害獲取只對英雄生效（被 Boss/小怪打不漲；Boss/小怪被打也不漲，見 dealDmg）
-    if(!(gameMode==='boss'&&(!isHeroUnit(this)||!isHeroUnit(src)))){
+    // 🦐 蝦王被動：小蝦不計算大招的能量獲得 — 小蝦受傷唔漲自己 / 蝦王嘅大招能量
+    if(!this.isSmallShrimp && !(gameMode==='boss'&&(!isHeroUnit(this)||!isHeroUnit(src)))){
       this.ultTAcc+=real;
       while(this.ultTAcc>=200){this.ultTAcc-=200;this.ultE=Math.min(this.ultCap||100,this.ultE+1);}
     }
@@ -1050,7 +1065,8 @@ class Unit{
     if(real>0){
       this.lastDL=elapsed;
       // 尾刀模式：大招能量的傷害獲取只對英雄生效（打 Boss/小怪不漲）
-      if(!(gameMode==='boss'&&(!isHeroUnit(this)||!isHeroUnit(tgt)))){
+      // 🦐 蝦王被動：小蝦不計算大招的能量獲得 — 小蝦打人唔漲自己 / 蝦王嘅大招能量
+      if(!this.isSmallShrimp && !(gameMode==='boss'&&(!isHeroUnit(this)||!isHeroUnit(tgt)))){
         const gainMul = this.eqUltGain || 1;
         this.ultDAcc += real * gainMul;
         while(this.ultDAcc>=100){this.ultDAcc-=100;this.ultE=Math.min(this.ultCap||100,this.ultE+1);}
@@ -1070,7 +1086,19 @@ class Unit{
       // Lifesteal
       if(this.eqLifesteal > 0) this.heal(real * this.eqLifesteal);
       // Gold for player damage dealt
-      if(this.isPlayer){
+      // 🦐 蝦王被動：小蝦也計算在金幣獲得，歸屬其蝦王（蝦王已死都照計；AI 蝦王入自己 gold，玩家蝦王入全域 playerGold）
+      if(this.isSmallShrimp){
+        const owner = this.shrimpOwner || units.find(u=>!u.isSmallShrimp&&u.hid===5&&u.team===this.team);
+        if(owner){
+          if(owner.isPlayer){
+            goldDmgAcc += real;
+            while(goldDmgAcc >= 1000){ goldDmgAcc -= 1000; gainGold(50); }
+          } else {
+            owner.goldDmgAcc = (owner.goldDmgAcc||0) + real;
+            while(owner.goldDmgAcc >= 1000){ owner.goldDmgAcc -= 1000; owner.gold += 50; }
+          }
+        }
+      } else if(this.isPlayer){
         goldDmgAcc += real;
         while(goldDmgAcc >= 1000){
           goldDmgAcc -= 1000;
@@ -1624,19 +1652,15 @@ class Unit{
       this.ammoT = this.eqAmmoFast ? 1.4 : 2.0;
     }
 
-    // 🦐 蝦王被動「蝦群之王」第二效果：每存活 1 條同隊小蝦，大招能量每秒額外自動 +1%（同一被動，非另開被動）
-    // 每幀即時重計存活小蝦數（召喚 / 死亡 / 大招翻倍都會即時改變速率），不設固定 tick；
-    // 例：3 條小蝦 = 基礎 1% + 額外 3% = 每秒自動 +4%。小蝦本身不吃此被動。
-    let ultRegenPerSec = 1.0;
-    if(this.hid===5 && !this.isSmallShrimp){
-      const aliveShrimps = units.filter(u=>u.alive&&u.isSmallShrimp&&u.team===this.team).length;
-      ultRegenPerSec += aliveShrimps * 1.0;
-    }
-    this.ultE=Math.min(this.ultCap||100,this.ultE+ultRegenPerSec*dt);
-    // 能量海藻：每 5 秒額外自動 +2% 大招能量（不靠造成/承受傷害觸發）
-    if(this.eqUltRegen > 0 && this.ultE < 100){
-      this.ultRegenT += dt;
-      while(this.ultRegenT >= 5){ this.ultRegenT -= 5; this.ultE = Math.min(this.ultCap||100, this.ultE + this.eqUltRegen); }
+    // 🦐 蝦王被動「蝦群之王」：小蝦不計算大招的能量獲得 — 小蝦自身唔自動回大招能量；
+    // 上一版「每存活 1 條小蝦每秒額外 +1%」已刪除，蝦王回復返基礎每秒 +1%。
+    if(!this.isSmallShrimp){
+      this.ultE=Math.min(this.ultCap||100,this.ultE+1.0*dt);
+      // 能量海藻：每 5 秒額外自動 +2% 大招能量（不靠造成/承受傷害觸發）
+      if(this.eqUltRegen > 0 && this.ultE < 100){
+        this.ultRegenT += dt;
+        while(this.ultRegenT >= 5){ this.ultRegenT -= 5; this.ultE = Math.min(this.ultCap||100, this.ultE + this.eqUltRegen); }
+      }
     }
 
     // 🐋 藍鯨：每 20 秒對全場所有敵人造成 2000 真實傷害；大招 5 秒每秒恢復 25% 最大生命；技能充能
