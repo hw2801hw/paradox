@@ -1,11 +1,11 @@
-<!-- Version 1.1.0 | ARENA STRIKE 3D | 單一檔案 HTML5 + Three.js 手機 3D 1v1 對戰遊戲 -->
+<!-- Version 1.2.0 | ARENA STRIKE 3D | 單一檔案 HTML5 + Three.js 手機 3D 1v1 對戰遊戲 -->
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
 <!--
   ============================================================
-  Version 1.1.0   (每次重大修改請同步更新此版本號與 CFG.version)
+  Version 1.2.0   (每次重大修改請同步更新此版本號與 CFG.version)
   ------------------------------------------------------------
   字體規則（永久有效）：
   本專案所有文字的字體大小「永遠不得低於 16px」。
@@ -22,7 +22,7 @@
 <title>ARENA STRIKE 3D — 1v1 手機 3D 對決</title>
 <style>
 /* =========================================================
-   Version 1.1.0
+   Version 1.2.0
    字體規則：所有文字 >= 16px（不得低於 16px，永久規則）
    ========================================================= */
 :root{
@@ -134,7 +134,16 @@ button{ font-family:inherit; font-size:var(--fs-min); color:inherit; }
   border:2px solid rgba(255,255,255,.5); font-size:16px; font-weight:800; background:radial-gradient(circle at 35% 30%,#ffe69a,#c98f12); color:#1b1400;
   transition:transform .08s, filter .12s; }
 #reloadBtn:active{ transform:scale(.9); filter:brightness(1.2); }
-#ammoPanel{ position:absolute; right:12px; bottom:calc(var(--fire) + 22px); min-width:150px; text-align:right; }
+#jumpBtn{ position:absolute; right:calc(var(--fire) + 24px); bottom:84px; width:62px; height:62px; border-radius:50%; pointer-events:auto; touch-action:none;
+  border:2px solid rgba(255,255,255,.5); font-size:16px; font-weight:800; background:radial-gradient(circle at 35% 30%,#a8e6ff,#1a7bd6); color:#fff;
+  transition:transform .08s, filter .12s; }
+#jumpBtn:active{ transform:scale(.9); filter:brightness(1.2); }
+#crouchBtn{ position:absolute; right:calc(var(--fire) + 24px); bottom:154px; width:62px; height:62px; border-radius:50%; pointer-events:auto; touch-action:none;
+  border:2px solid rgba(255,255,255,.5); font-size:16px; font-weight:800; background:radial-gradient(circle at 35% 30%,#d8b4ff,#6b2fd6); color:#fff;
+  transition:transform .08s, filter .12s, box-shadow .12s; }
+#crouchBtn:active{ transform:scale(.9); filter:brightness(1.2); }
+#crouchBtn.on{ border-color:#ffd24a; box-shadow:0 0 16px rgba(255,210,74,.9); filter:brightness(1.15); }
+#ammoPanel{ position:absolute; right:12px; bottom:calc(var(--fire) + 236px); min-width:150px; text-align:right; }
 #ammoPanel .wn{ font-size:16px; font-weight:700; color:#cfe0ff; }
 #ammoCur{ font-size:30px; font-weight:900; font-variant-numeric:tabular-nums; }
 #ammoMax{ font-size:18px; color:#b8c6e8; }
@@ -244,6 +253,8 @@ button{ font-family:inherit; font-size:var(--fs-min); color:inherit; }
     </div>
     <div id="joy"><div id="joyBase"><div id="joyKnob"></div></div></div>
     <button id="reloadBtn">換彈</button>
+    <button id="jumpBtn">跳躍</button>
+    <button id="crouchBtn">蹲低</button>
     <button id="fireBtn">射擊</button>
   </div>
 
@@ -256,7 +267,7 @@ button{ font-family:inherit; font-size:var(--fs-min); color:inherit; }
       <button class="btn" id="codexBtn">📖 槍械圖鑑</button>
       <button class="btn" id="guideBtn">❓ 玩法說明</button>
     </div>
-    <div class="ver" id="verTxt">Version 1.1.0</div>
+    <div class="ver" id="verTxt">Version 1.2.0</div>
   </div>
 
   <!-- 槍械圖鑑 -->
@@ -314,7 +325,7 @@ button{ font-family:inherit; font-size:var(--fs-min); color:inherit; }
 
 <script type="module">
 /* =====================================================================
-   Version 1.1.0
+   Version 1.2.0
    字體規則（永久）：所有文字 >= 16px。
    JS 端：任何動態生成的文字都必須使用 >= 16px 的字體，
           並由 enforceMinFont() 做最終保險。
@@ -326,12 +337,14 @@ const app = $('app'), stage = $('stage');
    全域設定 CFG：所有規則數值集中於此，圖鑑/說明直接顯示這些值（無黑箱）
    --------------------------------------------------------------- */
 const CFG = {
-  version:'1.1.0',
+  version:'1.2.0',
   maxHp:100, startArmor:50, maxArmor:100, armorAbsorb:0.6,
   headMult:1.5, headY:1.5,
   matchTime:60, killLimit:3, respawnDelay:2.5, spawnProtect:1.5,
   moveSpeed:5.2, aimMoveMult:0.4, aimHold:0.22, aimFov:24, normalFov:62,
   knockback:0.08, radius:0.45, height:1.8, arenaHalf:22,
+  crouchHeight:1.12, crouchHeadY:0.92, crouchSpeedMult:0.55, crouchSpreadMult:0.65,
+  jumpVel:7.6, gravity:22, jumpCooldown:0.65, jumpSpreadMult:1.7,
   bloomPerRecoil:0.25, bloomCapRecoil:1.8, switchTime:0.35,
   playerLead:0.5, aiLead:0.6, aiExtraSpread:1.2, aiReact:0.25, aiFleeHp:0.2,
   hpPickup:40, armorPickup:50, pickupRespawn:15
@@ -466,7 +479,9 @@ function buildCodex(){
     ['狙擊瞄準視野', CFG.aimFov + '°（正常 ' + CFG.normalFov + '°）'], ['散布增加', '每發 後座力×' + CFG.bloomPerRecoil + '°（上限 ×' + CFG.bloomCapRecoil + '）'],
     ['擊退', '傷害 ×' + CFG.knockback + ' m/s'], ['補血包', '+' + CFG.hpPickup + ' HP'], ['護甲包', '+' + CFG.armorPickup + ' 護甲'], ['拾取物重生', CFG.pickupRespawn + ' 秒'],
     ['玩家預判補償', Math.round(CFG.playerLead * 100) + '%'], ['AI 預判補償', Math.round(CFG.aiLead * 100) + '%'], ['AI 額外散布', CFG.aiExtraSpread + '°'],
-    ['AI 反應時間', CFG.aiReact + ' 秒'], ['AI 逃跑血量', '< ' + Math.round(CFG.aiFleeHp * 100) + '%']
+    ['AI 反應時間', CFG.aiReact + ' 秒'], ['AI 逃跑血量', '< ' + Math.round(CFG.aiFleeHp * 100) + '%'],
+    ['蹲低判定高度', CFG.crouchHeight + ' m（爆頭 > ' + CFG.crouchHeadY + ' m）'], ['蹲低移動倍率', '×' + CFG.crouchSpeedMult], ['蹲低散布倍率', '×' + CFG.crouchSpreadMult],
+    ['跳躍初速', CFG.jumpVel + ' m/s'], ['跳躍冷卻', CFG.jumpCooldown + ' 秒'], ['跳躍散布倍率', '×' + CFG.jumpSpreadMult]
   ];
   $('codexRules').innerHTML = rules.map(r => `<div class="stat"><span class="k">${r[0]}</span><span class="v">${r[1]}</span></div>`).join('');
 }
@@ -480,14 +495,16 @@ function buildGuide(){
     <li><b>右下角「射擊」</b>：點擊射擊，按住連續射擊（依武器射速）。</li>
     <li><b>狙擊槍</b>：長按射擊鈕 ${CFG.aimHold} 秒進入瞄準（視野縮至 ${CFG.aimFov}°、準星放大、移動變慢 ×${CFG.aimMoveMult}），放開射擊且散布為 0°；輕點則為腰射。</li>
     <li><b>換彈</b>按鈕：手動換彈；彈匣打空時自動換彈。換彈中不能射擊，切槍會中斷換彈。</li>
+    <li><b>「跳躍」</b>按鈕：跳起閃躲，空中散布變大 ×${CFG.jumpSpreadMult}、落地有小硬直感。跳躍會自動站起。</li>
+    <li><b>「蹲低」</b>按鈕（點按切換）：壓低身形，判定高度從 ${CFG.height} m 降到 ${CFG.crouchHeight} m、爆頭判定從 ${CFG.headY} m 降到 ${CFG.crouchHeadY} m，移動變慢 ×${CFG.crouchSpeedMult}、但散布變小 ×${CFG.crouchSpreadMult}、躲在掩體後更難被看到。AI 也會蹲、會跳。</li>
     <li><b>武器列</b>：點擊 6 個按鈕切換武器（切換需 ${CFG.switchTime} 秒）。</li>
-    <li>電腦測試：WASD/方向鍵移動、空白鍵/J 射擊、R 換彈、1–6 換槍、Esc 暫停。</li>
+    <li>電腦測試：WASD/方向鍵移動、空白鍵/J 射擊、R 換彈、1–6 換槍、<b>C 蹲低切換、Shift / V 跳躍</b>、Esc 暫停。</li>
   </ul>
   <h3>🤖 輔助瞄準</h3>
   <p>角色會自動朝向敵人，子彈朝敵人胸口飛行並含 ${Math.round(CFG.playerLead * 100)}% 的移動預判。子彈是真實飛行物體：敵人若高速橫移、或有掩體阻擋，子彈仍可能落空。準星圈會隨「當前散布」放大縮小。</p>
   <h3>💥 傷害規則</h3>
   <ul>
-    <li>爆頭（高於 ${CFG.headY} m）傷害 ×${CFG.headMult}。距離越遠傷害越低（各槍「最遠距傷害倍率」見圖鑑）。</li>
+    <li>爆頭（站立高於 ${CFG.headY} m、蹲下高於 ${CFG.crouchHeadY} m）傷害 ×${CFG.headMult}。距離越遠傷害越低（各槍「最遠距傷害倍率」見圖鑑）。蹲下時頭更低，更難被爆頭。</li>
     <li>護甲會吸收 ${Math.round(CFG.armorAbsorb * 100)}% 傷害，護甲點數 1:1 消耗，其餘傷害扣血。</li>
     <li>命中會有血濺、閃光與擊退；掩體可擋子彈，善用牆與箱子。</li>
   </ul>
@@ -497,6 +514,7 @@ function buildGuide(){
     <li>看到你並經過 ${CFG.aiReact} 秒反應後開火；彈匣不足時會躲到掩體後換彈。</li>
     <li>受到重傷會找掩體；<b>血量低於 ${Math.round(CFG.aiFleeHp * 100)}% 會逃跑</b>，並嘗試吃補血包。</li>
     <li>AI 的狀態、武器與血量都會顯示在敵人頭上與右上角面板。</li>
+    <li>AI 會在掩體裡蹲著換彈、遠距離蹲著開火、逃跑與卡住時跳躍，近距離偶爾跳著閃躲。</li>
   </ul>
   <h3>🧰 場地拾取物</h3>
   <p>綠色光柱＝補血包（+${CFG.hpPickup} HP）；藍色光柱＝護甲包（+${CFG.armorPickup}）。拾取後 ${CFG.pickupRespawn} 秒重生，雙方皆可拾取。</p>
@@ -744,6 +762,7 @@ function makeFighter(isPlayer){
   const f = {
     isPlayer, pos:new V3(), vel:new V3(), moveVel:new V3(), yaw:0, hp:CFG.maxHp, armor:CFG.startArmor, alive:true, wi:2,
     ammo:WEAPONS.map(w => w.mag), reloadT:0, fireCd:0, switchT:0, bloom:0, flash:0, protect:0, deathT:0, respawnT:0,
+    vy:0, grounded:true, crouch:false, crouchBlend:0, jumpCd:0,
     kills:0, deaths:0, recentDmg:0, phase:0, shots:0, hits:0, dmgDealt:0, team
   };
   const grp = new THREE.Group(); grp.rotation.order = 'YXZ';
@@ -767,6 +786,30 @@ function makeFighter(isPlayer){
   buildGun(f);
   return f;
 }
+/* ---------- 蹲低 / 跳躍：共用判定 ---------- */
+function bodyHeight(f){ return f.pos ? (CFG.height + (CFG.crouchHeight - CFG.height) * f.crouchBlend) : CFG.height; }
+function headHeight(f){ return f.pos.y + (CFG.headY + (CFG.crouchHeadY - CFG.headY) * f.crouchBlend); }
+function eyeHeight(f){ return f.pos.y + (1.45 + (0.95 - 1.45) * f.crouchBlend); }
+function gunHeight(f){ return f.pos.y + (1.3 + (0.85 - 1.3) * f.crouchBlend); }
+function chestHeight(f){ return f.pos.y + (1.15 + (0.75 - 1.15) * f.crouchBlend); }
+function syncCrouchBtn(){ const b = $('crouchBtn'); if(b) b.classList.toggle('on', !!player.crouch); }
+function setCrouch(f, on){
+  if(!f.alive) return;
+  const v = !!on;
+  if(f.crouch === v) return;
+  f.crouch = v;
+  if(f.isPlayer) syncCrouchBtn();
+}
+function toggleCrouch(f){ if(!f.alive) return; setCrouch(f, !f.crouch); }
+function tryJump(f){
+  if(!f.alive || !f.grounded || f.jumpCd > 0 || f.pos.y > 0.01) return false;
+  if(f.crouch) setCrouch(f, false);
+  f.vy = CFG.jumpVel; f.grounded = false; f.jumpCd = CFG.jumpCooldown;
+  if(f.isPlayer) sfxJump();
+  return true;
+}
+function sfxJump(){ sTone(280, .12, .22, 'sine', 1.8); }
+function sfxLand(){ sTone(110, .1, .3, 'sine', .5); sNoise(.08, 400, .8, .12, 'lowpass', .4); }
 const player = makeFighter(true), enemy = makeFighter(false);
 setLoad(70, '建立場地物件…');
 
@@ -829,10 +872,10 @@ function segBox(ox, oy, oz, dx, dy, dz, b){
   _n.x = nx; _n.y = ny; _n.z = nz; return t0;
 }
 /* 線段 vs 垂直圓柱（角色判定），回傳 t 或 -1，命中高度存於 _cylY */
-function segCyl(ox, oy, oz, dx, dy, dz, cx, cz, r, h){
+function segCyl(ox, oy, oz, dx, dy, dz, cx, cz, r, h, baseY = 0){
   const fx = ox - cx, fz = oz - cz, a = dx * dx + dz * dz, c = fx * fx + fz * fz - r * r;
   let t;
-  if(c <= 0){ t = 0; if(oy < 0 || oy > h) return -1; }
+  if(c <= 0){ t = 0; if(oy < baseY || oy > baseY + h) return -1; }
   else {
     if(a < 1e-9) return -1;
     const b = 2 * (fx * dx + fz * dz), disc = b * b - 4 * a * c;
@@ -840,7 +883,7 @@ function segCyl(ox, oy, oz, dx, dy, dz, cx, cz, r, h){
     t = (-b - Math.sqrt(disc)) / (2 * a);
     if(t < 0 || t > 1) return -1;
   }
-  const y = oy + dy * t; if(y < 0 || y > h) return -1;
+  const y = oy + dy * t; if(y < baseY || y > baseY + h) return -1;
   _cylY = y; return t;
 }
 function losBlocked(ax, ay, az, bx, by, bz){
@@ -985,11 +1028,12 @@ function respawn(f, at){
   const foe = f.isPlayer ? enemy : player, s = at || pickSpawn(foe);
   f.pos.set(s[0], 0, s[1]); f.vel.set(0, 0, 0); f.moveVel.set(0, 0, 0);
   f.hp = CFG.maxHp; f.armor = CFG.startArmor; f.alive = true; f.deathT = 0; f.respawnT = 0; f.reloadT = 0; f.fireCd = .3; f.switchT = 0; f.bloom = 0; f.recentDmg = 0;
+  f.vy = 0; f.grounded = true; f.crouch = false; f.crouchBlend = 0; f.jumpCd = 0; if(f.group) f.group.scale.set(1, 1, 1);
   f.ammo = WEAPONS.map(w => w.mag); f.protect = at ? 0 : CFG.spawnProtect;
   f.yaw = Math.atan2(foe.pos.x - s[0], foe.pos.z - s[1]);
   f.group.rotation.x = 0; f.group.visible = true;
   if(!f.isPlayer){ f.wi = Math.floor(Math.random() * WEAPONS.length); buildGun(f); AI.state = 'ENGAGE'; AI.t = 0; AI.cover = null; AI.fleeCd = 0; AI.label = '交戰'; }
-  if(f.isPlayer){ aiming = false; input.fireDown = false; input.release = false; }
+  if(f.isPlayer){ aiming = false; input.fireDown = false; input.release = false; syncCrouchBtn(); }
 }
 function resetMatch(){
   timeLeft = CFG.matchTime; player.kills = enemy.kills = 0; player.deaths = enemy.deaths = 0;
@@ -1015,11 +1059,11 @@ function switchWeapon(f, i){
 }
 function muzzlePos(f, out){
   const s = Math.sin(f.yaw), c = Math.cos(f.yaw), fw = GUN[f.wi].muz;
-  out.set(f.pos.x + s * fw - .36 * c, 1.3, f.pos.z + c * fw + .36 * s); return out;
+  out.set(f.pos.x + s * fw - .36 * c, gunHeight(f), f.pos.z + c * fw + .36 * s); return out;
 }
 function aimPoint(f, foe, o, w, out){
   const lead = f.isPlayer ? CFG.playerLead : CFG.aiLead, d = Math.hypot(foe.pos.x - o.x, foe.pos.z - o.z), tt = d / w.speed * lead;
-  out.set(foe.pos.x + (foe.moveVel.x + foe.vel.x) * tt, 1.15, foe.pos.z + (foe.moveVel.z + foe.vel.z) * tt);
+  out.set(foe.pos.x + (foe.moveVel.x + foe.vel.x) * tt, chestHeight(foe), foe.pos.z + (foe.moveVel.z + foe.vel.z) * tt);
 }
 function spreadDir(d, deg, out){
   if(deg <= 0){ out.copy(d); return out; }
@@ -1039,6 +1083,7 @@ function tryFire(f, aimed){
   if(foe.alive) aimPoint(f, foe, _o, w, _t); else _t.set(_o.x + Math.sin(f.yaw) * 20, 1.2, _o.z + Math.cos(f.yaw) * 20);
   _d.subVectors(_t, _o).normalize();
   let sp = aimed ? 0 : (w.spread + f.bloom); if(!f.isPlayer) sp += CFG.aiExtraSpread;
+  sp *= (1 - (1 - CFG.crouchSpreadMult) * f.crouchBlend); if(!f.grounded) sp *= CFG.jumpSpreadMult;
   for(let i = 0; i < w.pellets; i++){ spreadDir(_d, sp, _sd); spawnBullet(f, w, _o, _sd); }
   muzzleFx(_o, _d, w);
   f.bloom = Math.min(f.bloom + w.recoil * CFG.bloomPerRecoil, w.recoil * CFG.bloomCapRecoil);
@@ -1084,7 +1129,7 @@ function applyDamage(target, amount, from, p, dir, head){
   if(target.hp <= 0) killFighter(target, from);
 }
 function killFighter(v, k){
-  v.hp = 0; v.alive = false; v.deaths++; k.kills++; v.respawnT = CFG.respawnDelay; v.deathT = 0;
+  v.hp = 0; v.alive = false; v.deaths++; k.kills++; v.respawnT = CFG.respawnDelay; v.deathT = 0; v.crouch = false; if(v.isPlayer) syncCrouchBtn();
   deathFx(v);
   if(v.isPlayer || k.isPlayer){ slowT = .55; }
   if(k.isPlayer) banner('擊倒 AI！', 1300); else banner('你被擊倒了', 1300);
@@ -1103,7 +1148,7 @@ function updateBullets(dt){
     const fs = [player, enemy];
     for(let i = 0; i < 2; i++){
       const f = fs[i]; if(f === b.owner || !f.alive) continue;
-      const t = segCyl(b.x, b.y, b.z, dx, dy, dz, f.pos.x, f.pos.z, CFG.radius + .05, CFG.height);
+      const t = segCyl(b.x, b.y, b.z, dx, dy, dz, f.pos.x, f.pos.z, CFG.radius + .05, bodyHeight(f), f.pos.y);
       if(t >= 0 && t < bestT){ bestT = t; kind = 2; victim = f; hy = _cylY; }
     }
     const tt = Math.min(bestT, 1);
@@ -1121,7 +1166,7 @@ function updateBullets(dt){
       _v1.set(px, py, pz);
       if(kind === 1){ _v2.set(nx, ny, nz); impactEnv(_v1, _v2, w, w.dmg * w.pellets * fall); }
       else {
-        const head = hy > CFG.headY, dmg = w.dmg * fall * (head ? CFG.headMult : 1);
+        const head = hy > headHeight(victim), dmg = w.dmg * fall * (head ? CFG.headMult : 1);
         _v2.set(b.vx, 0, b.vz).normalize();
         applyDamage(victim, dmg, b.owner, _v1, _v2, head);
         addP.emit(px, py, pz, 0, 0, 0, .1, 1.6, 1, 1, 1, 1, 0, 0, -.3);
@@ -1137,7 +1182,7 @@ function updateBullets(dt){
 /* =====================================================================
    AI
    ===================================================================== */
-const AI = { state:'ENGAGE', t:0, strafe:1, strafeT:1, seeT:0, cover:null, coverT:0, steerSign:1, stuckT:0, lastPos:new V3(), fleeCd:0, swT:5, burstOn:true, burstT:1, label:'交戰', lastSeen:new V3(), moving:false };
+const AI = { state:'ENGAGE', t:0, strafe:1, strafeT:1, seeT:0, cover:null, coverT:0, steerSign:1, stuckT:0, lastPos:new V3(), fleeCd:0, swT:5, burstOn:true, burstT:1, label:'交戰', lastSeen:new V3(), moving:false, crouchT:0, jumpCd:0 };
 const AI_LABEL = { ENGAGE:'交戰', COVER:'找掩體/換彈', FLEE:'逃跑！' };
 function setAIState(s){ AI.state = s; AI.t = 0; AI.cover = null; AI.coverT = 0; AI.label = AI_LABEL[s]; }
 function steerDir(f, mx, mz){
@@ -1158,7 +1203,7 @@ function findCover(f, foe, flee){
     const cand = [[cx + hw, cz], [cx - hw, cz], [cx, cz + hd], [cx, cz - hd], [cx + hw, cz + hd], [cx - hw, cz + hd], [cx + hw, cz - hd], [cx - hw, cz - hd]];
     for(const c of cand){
       if(blockedPt(c[0], c[1], .5)) continue;
-      if(!losBlocked(c[0], 1.3, c[1], foe.pos.x, 1.3, foe.pos.z)) continue;
+      if(!losBlocked(c[0], 0.95, c[1], foe.pos.x, eyeHeight(foe), foe.pos.z)) continue;
       const dMe = Math.hypot(c[0] - f.pos.x, c[1] - f.pos.z), dFoe = Math.hypot(c[0] - foe.pos.x, c[1] - foe.pos.z);
       if(dFoe < 4) continue;
       const s = dMe - (flee ? dFoe * .4 : 0);
@@ -1187,7 +1232,7 @@ function aiUpdate(dt){
   f.recentDmg = Math.max(0, f.recentDmg - 30 * dt);
   AI.t += dt; AI.fleeCd -= dt; AI.swT -= dt; AI.coverT -= dt;
   const dx = foe.pos.x - f.pos.x, dz = foe.pos.z - f.pos.z, dist = Math.hypot(dx, dz) || .001, ux = dx / dist, uz = dz / dist;
-  const canSee = foe.alive && !losBlocked(f.pos.x, 1.3, f.pos.z, foe.pos.x, 1.2, foe.pos.z);
+  const canSee = foe.alive && !losBlocked(f.pos.x, eyeHeight(f), f.pos.z, foe.pos.x, eyeHeight(foe), foe.pos.z);
   if(canSee){ AI.seeT += dt; AI.lastSeen.copy(foe.pos); } else AI.seeT = 0;
   const hpPct = f.hp / CFG.maxHp;
   /* 狀態轉換 */
@@ -1195,6 +1240,19 @@ function aiUpdate(dt){
   else if(AI.state === 'FLEE' && (hpPct >= CFG.aiFleeHp + .05 || AI.t > 10)){ setAIState('ENGAGE'); AI.fleeCd = 8; }
   else if(AI.state === 'ENGAGE' && (f.reloadT > 0 || f.ammo[f.wi] <= 0 || (f.recentDmg > 35 && hpPct < .6))) setAIState('COVER');
   else if(AI.state === 'COVER' && ((f.reloadT <= 0 && f.ammo[f.wi] > 0 && AI.t > 1.5) || AI.t > 5)) setAIState('ENGAGE');
+  /* 蹲低 / 跳躍決策：掩體裡蹲、逃跑時跳、遠距離蹲著打、近距離偶爾跳著閃 */
+  AI.jumpCd -= dt; AI.crouchT -= dt;
+  if(AI.state === 'COVER'){ setCrouch(f, true); }
+  else if(AI.state === 'FLEE'){
+    setCrouch(f, false);
+    if(AI.jumpCd <= 0 && Math.random() < dt * 1.2){ if(tryJump(f)) AI.jumpCd = rnd(1.2, 2.2); }
+  } else {
+    if(!canSee) setCrouch(f, false);
+    else {
+      if(AI.crouchT <= 0){ AI.crouchT = rnd(0.9, 2.2); setCrouch(f, dist > 13 ? Math.random() < 0.55 : Math.random() < 0.22); }
+      if(!f.crouch && AI.jumpCd <= 0 && dist < 13 && Math.random() < dt * 0.35){ if(tryJump(f)) AI.jumpCd = rnd(1.5, 3.0); }
+    }
+  }
   /* 武器選擇（依距離） */
   if(AI.swT <= 0 && AI.state === 'ENGAGE'){
     AI.swT = rnd(6, 10); let pick = f.wi;
@@ -1225,8 +1283,8 @@ function aiUpdate(dt){
   AI.moving = moving && (mx !== 0 || mz !== 0);
   /* 卡住偵測 */
   AI.stuckT += dt;
-  if(AI.stuckT > 1.3){ const moved = Math.hypot(f.pos.x - AI.lastPos.x, f.pos.z - AI.lastPos.z); AI.lastPos.copy(f.pos); AI.stuckT = 0; if(moved < .5 && AI.moving){ AI.steerSign *= -1; AI.strafe *= -1; AI.cover = null; } }
-  const sp = CFG.moveSpeed * w.move * speedMul * .95;
+  if(AI.stuckT > 1.3){ const moved = Math.hypot(f.pos.x - AI.lastPos.x, f.pos.z - AI.lastPos.z); AI.lastPos.copy(f.pos); AI.stuckT = 0; if(moved < .5 && AI.moving){ AI.steerSign *= -1; AI.strafe *= -1; AI.cover = null; if(AI.jumpCd <= 0 && tryJump(f)) AI.jumpCd = 1.5; } }
+  const sp = CFG.moveSpeed * w.move * speedMul * .95 * (1 - (1 - CFG.crouchSpeedMult) * f.crouchBlend);
   f.moveVel.set(mx * sp, 0, mz * sp);
   /* 面向與開火 */
   const toFoe = Math.atan2(dx, dz);
@@ -1245,9 +1303,21 @@ function aiUpdate(dt){
    角色共通更新 / 玩家控制
    ===================================================================== */
 function updateFighter(f, dt){
-  f.fireCd -= dt; f.switchT -= dt; f.flash = Math.max(0, f.flash - dt * 6); f.protect = Math.max(0, f.protect - dt);
+  f.fireCd -= dt; f.switchT -= dt; f.jumpCd = Math.max(0, f.jumpCd - dt); f.flash = Math.max(0, f.flash - dt * 6); f.protect = Math.max(0, f.protect - dt);
   f.bloom = Math.max(0, f.bloom - (2.5 + f.bloom * .5) * dt);
   if(f.reloadT > 0){ f.reloadT -= dt; if(f.reloadT <= 0){ f.reloadT = 0; f.ammo[f.wi] = WEAPONS[f.wi].mag; } }
+  /* 蹲低過渡：平滑壓低 */
+  f.crouchBlend += ((f.crouch ? 1 : 0) - f.crouchBlend) * (1 - Math.exp(-12 * dt));
+  if(Math.abs(f.crouchBlend - (f.crouch ? 1 : 0)) < 0.01) f.crouchBlend = f.crouch ? 1 : 0;
+  /* 跳躍重力 */
+  if(!f.grounded || f.pos.y > 0){
+    const fallV = f.vy;
+    f.vy -= CFG.gravity * dt; f.pos.y += f.vy * dt;
+    if(f.pos.y <= 0){
+      f.pos.y = 0; f.vy = 0; f.grounded = true;
+      if(f.alive && fallV < -9){ _v1.set(f.pos.x, 0.1, f.pos.z); _v2.set(0, 1, 0); spawnRing(_v1, _v2, 0xffffff, 1.2, .35); sfxLand(); if(f.isPlayer) shake = Math.min(.3, shake + .08); }
+    } else f.grounded = false;
+  }
   if(f.alive){
     f.pos.x += (f.moveVel.x + f.vel.x) * dt; f.pos.z += (f.moveVel.z + f.vel.z) * dt;
     collide(f.pos, CFG.radius);
@@ -1259,11 +1329,13 @@ function updateFighter(f, dt){
   f.vel.multiplyScalar(Math.exp(-5 * dt));
   /* 動畫 */
   const sp = Math.hypot(f.moveVel.x, f.moveVel.z);
-  f.phase += sp * dt * 2.0; const amp = Math.min(1, sp / 3) * .8;
+  f.phase += sp * dt * 2.0; const amp = Math.min(1, sp / 3) * .8 * (1 - 0.5 * f.crouchBlend);
   f.legL.rotation.x = Math.sin(f.phase) * amp; f.legR.rotation.x = -Math.sin(f.phase) * amp;
-  f.group.position.set(f.pos.x, f.alive ? Math.abs(Math.sin(f.phase)) * .05 * Math.min(1, sp / 3) : 0, f.pos.z);
+  const bob = f.alive ? Math.abs(Math.sin(f.phase)) * .05 * Math.min(1, sp / 3) * (1 - 0.7 * f.crouchBlend) : 0;
+  f.group.position.set(f.pos.x, f.pos.y + bob, f.pos.z);
   f.group.rotation.y = f.yaw;
-  if(!f.alive){ f.deathT += dt; const k = Math.min(1, f.deathT * 2.8); f.group.rotation.x = -k * Math.PI / 2 * .97; f.group.position.y = .12 * k; }
+  f.group.scale.set(1, f.alive ? (1 - 0.32 * f.crouchBlend) : 1, 1);
+  if(!f.alive){ f.deathT += dt; const k = Math.min(1, f.deathT * 2.8); f.group.rotation.x = -k * Math.PI / 2 * .97; f.group.position.y = f.pos.y + .12 * k; }
   else f.group.rotation.x = 0;
   const pulse = f.protect > 0 ? (.5 + .5 * Math.sin(worldT * 18)) : 0, fl = f.flash;
   for(const m of f.mats) m.emissive.setRGB(fl + pulse * .08, fl + pulse * .4, fl + pulse * .6);
@@ -1274,7 +1346,7 @@ function updatePlayer(dt){
   const w = WEAPONS[f.wi];
   let jx = input.jx + input.kx, jy = input.jy + input.ky; const l = Math.hypot(jx, jy); if(l > 1){ jx /= l; jy /= l; }
   const s = Math.sin(camYaw), c = Math.cos(camYaw);
-  const sp = CFG.moveSpeed * w.move * (aiming ? CFG.aimMoveMult : 1);
+  const sp = CFG.moveSpeed * w.move * (aiming ? CFG.aimMoveMult : 1) * (1 - (1 - CFG.crouchSpeedMult) * f.crouchBlend) * (f.grounded ? 1 : 0.88);
   f.moveVel.set((s * jy - c * jx) * sp, 0, (c * jy + s * jx) * sp);
   const foe = enemy;
   const want = foe.alive ? Math.atan2(foe.pos.x - f.pos.x, foe.pos.z - f.pos.z) : camYaw;
@@ -1324,12 +1396,12 @@ function updateCamera(dt){
   const p = player.pos, foe = enemy;
   if(foe.alive && player.alive) camYaw += angDiff(camYaw, Math.atan2(foe.pos.x - p.x, foe.pos.z - p.z)) * (1 - Math.exp(-5 * dt));
   aimBlend = lerp(aimBlend, aiming ? 1 : 0, 1 - Math.exp(-9 * dt));
-  const dist = lerp(5.2, 3.4, aimBlend), h = lerp(3.1, 2.3, aimBlend), sh = lerp(.9, .55, aimBlend);
+  const dist = lerp(5.2, 3.4, aimBlend), h = lerp(3.1, 2.3, aimBlend) - player.crouchBlend * 0.55, sh = lerp(.9, .55, aimBlend);
   const s = Math.sin(camYaw), c = Math.cos(camYaw), rx = -c, rz = s, lim = CFG.arenaHalf - .6;
   shake = Math.max(0, shake - dt * 1.8); kick = Math.max(0, kick - kick * 8 * dt - dt * .3); fovKick = Math.max(0, fovKick - fovKick * 8 * dt);
   const sx = (Math.random() - .5) * shake, sy = (Math.random() - .5) * shake;
-  camera.position.set(clamp(p.x - s * dist + rx * sh, -lim, lim) + sx, h + sy, clamp(p.z - c * dist + rz * sh, -lim, lim));
-  camera.lookAt(p.x + s * 12 + rx * sh, 1.3 + kick * .12, p.z + c * 12 + rz * sh);
+  camera.position.set(clamp(p.x - s * dist + rx * sh, -lim, lim) + sx, h + player.pos.y * 0.85 + sy, clamp(p.z - c * dist + rz * sh, -lim, lim));
+  camera.lookAt(p.x + s * 12 + rx * sh, 1.3 + player.pos.y - player.crouchBlend * 0.45 + kick * .12, p.z + c * 12 + rz * sh);
   const fov = lerp(CFG.normalFov, CFG.aimFov, aimBlend) + fovKick * (1 - aimBlend * .6);
   if(Math.abs(fov - camera.fov) > .01){ camera.fov = fov; camera.updateProjectionMatrix(); }
 }
@@ -1454,6 +1526,8 @@ let firePtr = null;
 el.fireBtn.addEventListener('pointerdown', e => { e.preventDefault(); if(firePtr !== null) return; firePtr = e.pointerId; try{ el.fireBtn.setPointerCapture(e.pointerId); }catch(_){} fireDown(); });
 ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => el.fireBtn.addEventListener(t, e => { if(e.pointerId === firePtr){ firePtr = null; fireUp(); } }));
 $('reloadBtn').addEventListener('pointerdown', e => { e.preventDefault(); input.reload = true; });
+$('jumpBtn').addEventListener('pointerdown', e => { e.preventDefault(); if(state === 'playing') tryJump(player); });
+$('crouchBtn').addEventListener('pointerdown', e => { e.preventDefault(); if(state === 'playing') toggleCrouch(player); });
 $('weaponBar').addEventListener('pointerdown', e => { const b = e.target.closest('.wbtn'); if(!b) return; e.preventDefault(); if(state === 'playing') switchWeapon(player, +b.dataset.wi); });
 function resetInput(){ joyEnd(); firePtr = null; input.fireDown = false; input.release = false; input.fireQueue = 0; input.kx = input.ky = 0; aiming = false; el.fireBtn.classList.remove('on'); }
 
@@ -1463,6 +1537,8 @@ window.addEventListener('keydown', e => {
   if(keys[e.code]) return; keys[e.code] = true;
   if(e.code === 'Space' || e.code === 'KeyJ'){ e.preventDefault(); fireDown(); }
   else if(e.code === 'KeyR') input.reload = true;
+  else if(e.code === 'KeyC'){ if(state === 'playing') toggleCrouch(player); }
+  else if(e.code === 'ShiftLeft' || e.code === 'KeyV'){ if(state === 'playing') tryJump(player); }
   else if(e.code === 'Escape'){ if(state === 'paused') resumeGame(); else pauseGame(); }
   else if(/^Digit[1-6]$/.test(e.code) && state === 'playing') switchWeapon(player, +e.code.slice(5) - 1);
   kbUpdate();
