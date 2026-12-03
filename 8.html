@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<!-- viewport-fit=cover 讓頁面可延伸到安全區域，再用 env(safe-area-inset-*) 手動避開 -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#06120d">
+<title>8 Ball Pool 八號球</title>
+<style>
+/* =====================================================================
+   ★★★ 字體規則：所有字體大小永久不得低於 16px ★★★
+   本檔案中所有 font-size 一律使用 max(16px, ...) 或直接繼承 (inherit)。
+   嚴禁寫死任何小於 16px 的數值。遊戲畫布內不繪製任何文字（球號採向量貼圖）。
+   ===================================================================== */
+:root{
+  --u: 6px;                                   /* 1u = 舞台寬度的 1%，由 JS 設定 */
+  --fs:     max(16px, calc(var(--u) * 1.7));  /* 一般文字（最小 16px） */
+  --fs-md:  max(16px, calc(var(--u) * 2.1));  /* 中型文字（最小 16px） */
+  --fs-lg:  max(16px, calc(var(--u) * 3.2));  /* 大型文字（最小 16px） */
+  --fs-xl:  max(16px, calc(var(--u) * 6.5));  /* 標題文字（最小 16px） */
+  --gold:#ffd54a; --felt:#1f8450;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;font-size:inherit}
+html,body{margin:0;height:100%;background:#03060a;overflow:hidden;overscroll-behavior:none;
+  font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-size:var(--fs);color:#f3f6f4;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+
+/* 外層容器：用 safe-area-inset 避開瀏海與底部系統導航列 */
+#viewport{position:fixed;left:0;top:0;width:100vw;height:100vh;
+  display:flex;align-items:center;justify-content:center;
+  padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px)
+          calc(env(safe-area-inset-bottom,0px) + 6px) env(safe-area-inset-left,0px);
+  background:radial-gradient(circle at 50% 40%,#10231d,#03060a 75%)}
+/* 舞台：固定 16:9，大小由 JS 依可視範圍計算 */
+#stage{position:relative;aspect-ratio:16/9;overflow:hidden;background:#000;touch-action:none;
+  border-radius:6px;box-shadow:0 0 40px rgba(0,0,0,.7)}
+#game{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+
+/* ---------- HUD ---------- */
+#hud{position:absolute;inset:0;pointer-events:none;z-index:5;display:none}
+#hud.on{display:block}
+#hud button,#hud .tray,#hud .card{pointer-events:auto}
+#powerCol,#rightCol,#pTrack{pointer-events:auto} /* 修復：左力度欄/右欄/力度軌道不再穿透到 canvas，否則滑力度會變成瞄準 */
+#topbar{position:absolute;left:1%;right:9.4%;top:1%;height:8.4%;display:flex;gap:1%;align-items:center}
+.card{display:flex;align-items:center;gap:calc(var(--u)*.6);height:100%;padding:0 calc(var(--u)*1.2);
+  border-radius:99px;background:rgba(6,18,14,.78);border:2px solid rgba(255,255,255,.14);white-space:nowrap;line-height:1;
+  font-size:var(--fs);transition:.25s}
+.card b{font-weight:800}
+.card .chip{padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.14);font-style:normal}
+.card.active{border-color:var(--gold);box-shadow:0 0 14px rgba(255,213,74,.65);background:rgba(40,32,6,.82)}
+#status{flex:1;min-width:0;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#ffe9a8;
+  text-shadow:0 1px 3px #000;font-size:var(--fs)}
+.ibtn{height:100%;aspect-ratio:1;border-radius:50%;background:rgba(6,18,14,.78);border:2px solid rgba(255,255,255,.18);
+  display:flex;align-items:center;justify-content:center;font-size:var(--fs-md);line-height:1;padding:0}
+.ibtn:active{transform:scale(.92)}
+.ibtn.off{opacity:.5}
+
+#powerCol{position:absolute;left:.5%;top:10%;bottom:1%;width:7.6%;display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*.6)}
+.pbtn{width:100%;height:max(30px,calc(var(--u)*5));border-radius:10px;background:rgba(6,18,14,.8);border:2px solid rgba(255,255,255,.2);
+  font-size:var(--fs-md);font-weight:800;line-height:1;padding:0}
+.pbtn:active{background:#2c5a44}
+#pTrack{position:relative;flex:1;min-height:50px;width:78%;min-width:34px;border-radius:99px;background:rgba(0,0,0,.6);
+  border:2px solid rgba(255,255,255,.25);touch-action:none;cursor:grab;overflow:visible}
+#pTrack::before{content:'';position:absolute;inset:-10px -14px;border-radius:99px}
+#pFill{position:absolute;left:0;right:0;bottom:0;border-radius:99px;background:linear-gradient(to top,#35d07f,#f4d03f 60%,#ff4d3a)}
+#pThumb{position:absolute;left:50%;width:210%;height:calc(var(--u)*2.4);min-height:18px;transform:translate(-50%,50%);border-radius:99px;
+  background:linear-gradient(#fff,#cfd8d2);box-shadow:0 2px 6px rgba(0,0,0,.7);border:2px solid #333;cursor:grab}
+#pLabel{font-weight:800;line-height:1.1;color:#fff;text-shadow:0 1px 3px #000;font-size:var(--fs)}
+
+#rightCol{position:absolute;right:.5%;top:1%;bottom:1%;width:7.8%;display:flex;flex-direction:column;align-items:center;justify-content:space-between}
+#spinBtn{width:92%;aspect-ratio:1;border-radius:50%;padding:0;background:transparent;position:relative;
+  filter:drop-shadow(0 3px 5px rgba(0,0,0,.7));border:2px solid rgba(255,255,255,.55)}
+#spinBtn canvas{width:100%;height:100%;display:block;border-radius:50%}
+#ffBtn{width:84%;aspect-ratio:1;border-radius:50%;background:rgba(6,18,14,.8);border:2px solid rgba(255,255,255,.22);font-weight:800;padding:0;line-height:1;font-size:var(--fs)}
+#ffBtn.on{background:#c47a12;border-color:var(--gold)}
+#pluginBtn{width:84%;aspect-ratio:1;border-radius:50%;background:rgba(6,18,14,.8);border:2px solid rgba(255,255,255,.22);font-weight:800;padding:0;line-height:1;font-size:var(--fs)}
+#pluginBtn.on{background:#7a2bc4;border-color:#e0b0ff;box-shadow:0 0 12px rgba(200,120,255,.7)}
+#shootBtn{width:96%;aspect-ratio:1;border-radius:50%;font-weight:900;font-size:var(--fs-md);line-height:1;padding:0;
+  background:radial-gradient(circle at 35% 30%,#ff9a62,#e8452c 55%,#a8200f);border:3px solid #ffd9c4;
+  box-shadow:0 4px 12px rgba(0,0,0,.7),inset 0 -4px 8px rgba(0,0,0,.3);text-shadow:0 1px 3px #000}
+#shootBtn:active{transform:scale(.93)}
+#hud.lock #powerCol,#hud.lock #shootBtn,#hud.lock #spinBtn,#hud.lock .fine{opacity:.45;pointer-events:none}
+
+#bottombar{position:absolute;left:8.6%;right:8.6%;bottom:.8%;height:8.2%;display:flex;align-items:center;justify-content:space-between}
+.tray{display:flex;align-items:center;gap:4px;height:100%;min-width:calc(var(--u)*4);padding:0 8px;border-radius:99px;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.1)}
+.mini{width:max(14px,calc(var(--u)*2.1));aspect-ratio:1;border-radius:50%;flex:none;
+  background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.75),transparent 38%),var(--c);box-shadow:inset -2px -2px 3px rgba(0,0,0,.4)}
+.mini.stripe{background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.7),transparent 30%),linear-gradient(#f4f4f0 0 27%,var(--c) 27% 73%,#f4f4f0 73%)}
+.fine{display:flex;align-items:center;gap:calc(var(--u)*.6);height:100%}
+.fbtn{height:100%;width:max(36px,calc(var(--u)*5.2));border-radius:99px;background:rgba(6,18,14,.8);border:2px solid rgba(255,255,255,.2);font-size:var(--fs);line-height:1;padding:0}
+.fbtn:active{background:#2c5a44}
+#aimTxt{min-width:calc(var(--u)*9);text-align:center;font-size:var(--fs);text-shadow:0 1px 3px #000;white-space:nowrap}
+
+#toast{position:absolute;left:50%;top:11%;transform:translate(-50%,-10px);max-width:72%;text-align:center;padding:calc(var(--u)*.8) calc(var(--u)*2);
+  border-radius:14px;background:rgba(10,22,18,.9);border:2px solid var(--gold);font-size:var(--fs-md);font-weight:700;
+  opacity:0;pointer-events:none;transition:.28s;z-index:8;line-height:1.35}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#toast.bad{border-color:#ff6a5a;color:#ffd9d4}
+
+/* ---------- 主選單 / 彈窗 ---------- */
+.modal,#menu{position:absolute;inset:0;display:none;align-items:center;justify-content:center;z-index:30}
+.modal{background:rgba(0,0,0,.62);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.modal.show{display:flex}
+#help{z-index:40}
+#menu{display:flex;z-index:20;flex-direction:column;gap:calc(var(--u)*1.4);
+  background:radial-gradient(ellipse at 50% 40%,rgba(8,60,36,.55),rgba(2,8,6,.88) 75%);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+#menu.hide{display:none}
+.logo{display:flex;align-items:center;gap:calc(var(--u)*1.6)}
+.logo .ball8{width:calc(var(--u)*9);aspect-ratio:1;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 34% 28%,#8a8a8a,#1a1a1a 35%,#000 80%);box-shadow:0 8px 20px rgba(0,0,0,.7);
+  font-size:var(--fs-xl);font-weight:900;color:#111;position:relative}
+.logo .ball8 span{width:56%;aspect-ratio:1;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:var(--fs-lg);font-weight:900;color:#000}
+.logo h1{margin:0;font-size:var(--fs-xl);line-height:1;letter-spacing:.04em;font-weight:900;
+  background:linear-gradient(#fff,#ffd54a 60%,#e08a1a);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 3px 4px rgba(0,0,0,.7))}
+.logo small{display:block;margin-top:calc(var(--u)*.6);font-size:var(--fs-md);color:#bfe9d0;letter-spacing:.2em}
+.bigbtn{min-width:calc(var(--u)*30);padding:calc(var(--u)*1.2) calc(var(--u)*3);border-radius:99px;font-size:var(--fs-lg);font-weight:900;line-height:1.1;
+  background:linear-gradient(#35c47a,#13804a);border:3px solid #b9f5d4;box-shadow:0 6px 16px rgba(0,0,0,.6),inset 0 2px 0 rgba(255,255,255,.4);text-shadow:0 2px 3px rgba(0,0,0,.6)}
+.bigbtn.alt{background:linear-gradient(#4f6d93,#2b4264);border-color:#c5d8f2}
+.bigbtn.warn{background:linear-gradient(#e0684a,#a8331c);border-color:#ffd0c4}
+.bigbtn.sm{min-width:0;font-size:var(--fs-md);padding:calc(var(--u)*.9) calc(var(--u)*2.2)}
+.bigbtn:active{transform:scale(.95)}
+.seg{display:flex;align-items:center;gap:calc(var(--u)*.8);font-size:var(--fs)}
+.seg button{padding:calc(var(--u)*.6) calc(var(--u)*1.6);border-radius:99px;background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.25);font-size:var(--fs)}
+.seg button.on{background:var(--gold);color:#2a1d00;border-color:#fff2b0;font-weight:800}
+.tip{font-size:var(--fs);color:#9fc9b3;text-align:center}
+.panel{max-height:94%;max-width:92%;overflow:auto;background:linear-gradient(#17342a,#0c1c16);border:2px solid rgba(255,255,255,.2);
+  border-radius:18px;padding:calc(var(--u)*1.6) calc(var(--u)*2.2);box-shadow:0 14px 40px rgba(0,0,0,.7)}
+.panel h2{margin:0 0 calc(var(--u)*1);font-size:var(--fs-lg);color:var(--gold);line-height:1.2}
+.panel h3{margin:calc(var(--u)*1.4) 0 calc(var(--u)*.5);font-size:var(--fs-md);color:#8fe3b4;line-height:1.3}
+.panel p,.panel li{font-size:var(--fs);line-height:1.6;margin:.2em 0}
+.panel ul{margin:0;padding-left:1.3em}
+.panel table{border-collapse:collapse;width:100%;font-size:var(--fs)}
+.panel td,.panel th{border:1px solid rgba(255,255,255,.18);padding:3px 8px;text-align:left;font-size:var(--fs);line-height:1.45}
+.panel th{background:rgba(255,255,255,.08)}
+.panel code{background:rgba(0,0,0,.4);padding:0 5px;border-radius:5px;font-size:var(--fs);color:#ffe9a8}
+#help .panel{width:88%;height:92%}
+.row{display:flex;gap:calc(var(--u)*1.2);justify-content:center;flex-wrap:wrap;margin-top:calc(var(--u)*1.2)}
+
+#spinPanel{display:flex;flex-direction:column;gap:calc(var(--u)*.8)}
+#spinBody{display:flex;gap:calc(var(--u)*2);align-items:center}
+#spinCv{width:calc(var(--u)*24);height:calc(var(--u)*24);border-radius:50%;touch-action:none;flex:none;cursor:crosshair}
+#spinInfo{display:flex;flex-direction:column;gap:calc(var(--u)*.7);min-width:calc(var(--u)*34)}
+#spinInfo .val{font-size:var(--fs);line-height:1.4;font-variant-numeric:tabular-nums}
+.presets{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(var(--u)*.6)}
+.presets button{padding:calc(var(--u)*.7) 4px;border-radius:10px;background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.22);font-size:var(--fs);line-height:1}
+.presets button:active{background:#2c5a44}
+
+#rotate{position:fixed;inset:0;background:#05100c;z-index:100;display:none;align-items:center;justify-content:center;flex-direction:column;gap:16px;
+  text-align:center;padding:24px;font-size:20px;line-height:1.5}
+#rotate .ph{width:64px;height:104px;border:5px solid #fff;border-radius:14px;animation:rot 2.2s ease-in-out infinite}
+@keyframes rot{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait) and (max-width:700px){#rotate{display:flex}}
+</style>
+</head>
+<body>
+<div id="viewport">
+  <div id="stage">
+    <canvas id="game"></canvas>
+
+    <!-- ===== 遊戲 HUD ===== -->
+    <div id="hud">
+      <div id="topbar">
+        <div class="card" id="card0"></div>
+        <div class="card" id="card1"></div>
+        <div id="status"></div>
+        <button class="ibtn" id="btnSnd" aria-label="音效">♪</button>
+        <button class="ibtn" id="btnMenu" aria-label="選單">☰</button>
+      </div>
+      <div id="powerCol">
+        <button class="pbtn" id="pPlus">+</button>
+        <div id="pTrack"><div id="pFill"></div><div id="pThumb"></div></div>
+        <button class="pbtn" id="pMinus">−</button>
+        <div id="pLabel">50%</div>
+      </div>
+      <div id="rightCol">
+        <button id="spinBtn" aria-label="旋球設定"><canvas id="spinIcon"></canvas></button>
+        <button id="pluginBtn" aria-label="外掛模式">外掛</button>
+        <button id="ffBtn">2×</button>
+        <button id="shootBtn">擊球</button>
+      </div>
+      <div id="bottombar">
+        <div class="tray" id="tray0"></div>
+        <div class="fine"><button class="fbtn" id="aimL">◀</button><span id="aimTxt">瞄準 0.000°</span><button class="fbtn" id="aimR">▶</button></div>
+        <div class="tray" id="tray1"></div>
+      </div>
+    </div>
+    <div id="toast"></div>
+
+    <!-- ===== 主選單 ===== -->
+    <div id="menu">
+      <div class="logo"><div class="ball8"><span>8</span></div><div><h1>8 BALL POOL</h1><small>八號球 · 玩家 VS AI</small></div></div>
+      <button class="bigbtn" id="btnStart">開始撞球</button>
+      <button class="bigbtn alt" id="btnHelp">玩法說明</button>
+      <div class="seg" id="diffSeg"><span>AI 難度</span><button data-d="0">簡單</button><button data-d="1" class="on">普通</button><button data-d="2">困難</button></div>
+      <div class="tip">點擊「開始撞球」將自動進入全螢幕</div>
+    </div>
+
+    <!-- ===== 玩法選擇 ===== -->
+    <div class="modal" id="modeModal">
+      <div class="panel" style="text-align:center">
+        <h2>選擇玩法</h2>
+        <div class="row" style="flex-direction:column;align-items:stretch">
+          <button class="bigbtn sm" id="modeNormal">正常玩法</button>
+          <button class="bigbtn sm warn" id="modePeak">巔峰玩法</button>
+        </div>
+        <p>巔峰玩法：須翻袋（Bank Shot）才算進球，直接打進不算。</p>
+      </div>
+    </div>
+
+    <!-- ===== 巔招 3選1 ===== -->
+    <div class="modal" id="peakModal">
+      <div class="panel" style="text-align:center">
+        <h2>選擇巔招（3選1）</h2>
+        <div class="row" style="flex-direction:column;align-items:stretch" id="peakChoices"></div>
+      </div>
+    </div>
+
+    <!-- ===== 旋球視窗 ===== -->
+    <div class="modal" id="spinModal">
+      <div class="panel" id="spinPanel">
+        <h2>旋球設定（擊球點）</h2>
+        <div id="spinBody">
+          <canvas id="spinCv"></canvas>
+          <div id="spinInfo">
+            <div class="val" id="spinVal"></div>
+            <div class="presets">
+              <button data-p="0,0">中心</button><button data-p="0,0.4">上旋</button><button data-p="0,-0.4">下旋</button>
+              <button data-p="-0.4,0">左旋</button><button data-p="0.4,0">右旋</button><button data-p="0,-0.6">強下旋</button>
+            </div>
+            <button class="bigbtn sm" id="spinOk">確定</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== 暫停視窗 ===== -->
+    <div class="modal" id="pauseModal">
+      <div class="panel" style="text-align:center">
+        <h2>遊戲暫停</h2>
+        <div class="row" style="flex-direction:column;align-items:stretch">
+          <button class="bigbtn sm" id="pResume">繼續遊戲</button>
+          <button class="bigbtn sm alt" id="pHelp">玩法說明</button>
+          <button class="bigbtn sm alt" id="pFull">切換全螢幕</button>
+          <button class="bigbtn sm warn" id="pRestart">重新開始</button>
+          <button class="bigbtn sm warn" id="pMenu">回主選單</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== 結果視窗 ===== -->
+    <div class="modal" id="resultModal">
+      <div class="panel" style="text-align:center;min-width:calc(var(--u)*40)">
+        <h2 id="resTitle"></h2>
+        <p id="resMsg"></p>
+        <div class="row"><button class="bigbtn sm" id="resAgain">再來一局</button><button class="bigbtn sm alt" id="resMenu">回主選單</button></div>
+      </div>
+    </div>
+
+    <!-- ===== 玩法說明 ===== -->
+    <div class="modal" id="help">
+      <div class="panel" id="helpPanel">
+        <h2>玩法說明</h2>
+        <div id="helpBody"></div>
+        <div class="row"><button class="bigbtn sm" id="helpClose">我知道了</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="rotate"><div class="ph"></div><div>請將手機轉為橫向<br>以獲得最佳 16:9 遊戲體驗</div></div>
+
+<script>
+(function(){
+'use strict';
+/* =====================================================================
+   8 BALL POOL — 單檔 HTML5 實作
+   - 渲染：Canvas 2D（球體為即時軟體貼圖旋轉，球號/條紋會隨滾動轉動）
+   - 物理：自製剛體球桌引擎（連續碰撞偵測 CCD + 衝量法 + 摩擦 + 旋球）
+   - 音效：WebAudio 即時合成（無外部音檔，離線可用）
+   座標系：x 向右、y 向下、z 指入畫面（右手系）。1 單位 u = 1.27 mm。
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b) => v<a?a:(v>b?b:v);
+const lerp = (a,b,t) => a+(b-a)*t;
+const TAU = Math.PI*2;
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function normAng(a){while(a>Math.PI)a-=TAU;while(a<=-Math.PI)a+=TAU;return a}
+
+/* ---------------------------------------------------------------
+   一、常數（全部公開，玩法說明會直接引用這些數值）
+   --------------------------------------------------------------- */
+const R = 22.5;                 // 球半徑 22.5u = 28.575 mm（直徑 57.15 mm）
+const L = 2000, W = 1000;       // 球檯有效檯面 2000×1000u = 254×127 cm
+const RAIL = 70;                // 木框 + 庫邊總厚度（僅視覺）
+const GC = 62, GS = 52;         // 角袋 / 中袋 庫邊缺口（袋口尖端離袋中心的距離）
+const P = {
+  Vmax: 6400,        // 100% 力度時白球出桿速度 u/s（≈ 8.1 m/s）【優化1：力度更爽】
+  g: 7724,           // 重力加速度 u/s²（9.81 m/s²）
+  muS: 0.07,         // 球與桌布滑動摩擦係數【優化1：大幅降低】
+  rollDecel: 150,    // 純滾動時的減速度 u/s²（滾動阻力）【優化1：大幅降低】
+  spinDecay: 28,     // 側旋(繞垂直軸)自然衰減 rad/s²【優化1：降低，旋球更持久】
+  eBall: 0.97,       // 球與球恢復係數【優化1：更彈，保留速度】
+  muBall: 0.06,      // 球與球表面摩擦係數（產生側旋傳遞 / 帶球 throw）
+  eCushMax: 0.94, eCushMin: 0.60, eCushSlope: 0.00009, // 庫邊恢復係數 e = clamp(0.96 − 0.00009·|vn|, 0.60, 0.94)【優化1：庫邊更彈】
+  muCush: 0.12,      // 球與庫邊摩擦係數（側旋影響反彈角）【優化1：降低，庫邊少減速】
+  maxOff: 0.6,       // 擊球點最大偏移（以球半徑 R 為單位），不會失誤(miscue)
+  squirt: 0.052,     // 側旋造成的出桿偏轉 rad / 單位側偏（最大約 1.8°）
+  dt: 1/480          // 物理固定步長（秒）
+};
+const I_K = 0.4;     // 實心球轉動慣量係數 I = 2/5·m·R²（質量 m = 1）
+
+/* 庫邊線段（球心可到達的邊界由「面」往內推 R 計算）與袋口尖端 */
+const WALLS = [
+  {ax:GC,ay:0,bx:L/2-GS,by:0,nx:0,ny:1},{ax:L/2+GS,ay:0,bx:L-GC,by:0,nx:0,ny:1},
+  {ax:GC,ay:W,bx:L/2-GS,by:W,nx:0,ny:-1},{ax:L/2+GS,ay:W,bx:L-GC,by:W,nx:0,ny:-1},
+  {ax:0,ay:GC,bx:0,by:W-GC,nx:1,ny:0},{ax:L,ay:GC,bx:L,by:W-GC,nx:-1,ny:0}
+];
+WALLS.forEach(w=>{const dx=w.bx-w.ax,dy=w.by-w.ay;w.len=Math.hypot(dx,dy);w.dx=dx/w.len;w.dy=dy/w.len});
+const TIPS = [];
+WALLS.forEach(w=>{TIPS.push({x:w.ax,y:w.ay});TIPS.push({x:w.bx,y:w.by})});
+/* 球袋：x,y,r = 落袋判定圓；vx,vy,vr = 視覺洞口 */
+const POCKETS = [
+  {x:-8,y:-8,r:52,vx:-14,vy:-14,vr:58,side:false},{x:L+8,y:-8,r:52,vx:L+14,vy:-14,vr:58,side:false},
+  {x:-8,y:W+8,r:52,vx:-14,vy:W+14,vr:58,side:false},{x:L+8,y:W+8,r:52,vx:L+14,vy:W+14,vr:58,side:false},
+  {x:L/2,y:-20,r:44,vx:L/2,vy:-26,vr:54,side:true},{x:L/2,y:W+20,r:44,vx:L/2,vy:W+26,vr:54,side:true}
+];
+
+/* ---------------------------------------------------------------
+   二、音效（WebAudio 合成）
+   --------------------------------------------------------------- */
+const Sfx = {
+  ctx:null, master:null, on:true, nb:null, last:{},
+  init(){
+    if(this.ctx){ if(this.ctx.state==='suspended') this.ctx.resume(); return; }
+    try{
+      const AC = window.AudioContext||window.webkitAudioContext; this.ctx = new AC();
+      this.master = this.ctx.createGain(); this.master.gain.value = .85; this.master.connect(this.ctx.destination);
+      const n = this.ctx.sampleRate; this.nb = this.ctx.createBuffer(1,n,n); const d = this.nb.getChannelData(0);
+      for(let i=0;i<n;i++) d[i] = Math.random()*2-1;
+    }catch(e){ this.ctx = null; }
+  },
+  ok(key,gap){ const t=performance.now(); if(this.last[key]&&t-this.last[key]<gap) return false; this.last[key]=t; return this.ctx&&this.on; },
+  tone(f0,f1,dur,type,vol){
+    const c=this.ctx,t=c.currentTime,o=c.createOscillator(),g=c.createGain();
+    o.type=type; o.frequency.setValueAtTime(f0,t); o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur);
+    g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t+dur+.02);
+  },
+  noise(dur,vol,type,freq,q){
+    const c=this.ctx,t=c.currentTime,s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();
+    s.buffer=this.nb; f.type=type; f.frequency.value=freq; f.Q.value=q;
+    g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    s.connect(f); f.connect(g); g.connect(this.master); s.start(t,Math.random()*.5); s.stop(t+dur+.02);
+  },
+  hit(v){ if(!this.ok('hit',22)) return; const k=clamp(v/2800,.06,1); this.tone(2300,1500,.05,'sine',.28*k); this.noise(.03,.45*k,'bandpass',3600,1.2); },
+  cushion(v){ if(!this.ok('cush',30)) return; const k=clamp(v/2200,.06,1); this.tone(150,70,.13,'sine',.55*k); this.noise(.07,.22*k,'lowpass',900,.7); },
+  pocket(){ if(!this.ok('pk',60)) return; this.tone(320,70,.28,'sine',.55); this.noise(.4,.3,'lowpass',520,.8); },
+  cue(p){ if(!this.ok('cue',50)) return; this.noise(.05,.35+.5*p,'bandpass',1800,2); this.tone(950,480,.06,'triangle',.3); },
+  ui(){ if(!this.ok('ui',40)) return; this.tone(640,900,.08,'sine',.22); },
+  win(){ if(!this.ok('w',100)) return; [523,659,784,1047].forEach((f,i)=>setTimeout(()=>this.tone(f,f,.25,'triangle',.3),i*140)); },
+  lose(){ if(!this.ok('l',100)) return; [392,330,262].forEach((f,i)=>setTimeout(()=>this.tone(f,f*.97,.3,'sawtooth',.18),i*190)); }
+};
+
+/* ---------------------------------------------------------------
+   三、球與球體貼圖（即時軟體渲染，球號/條紋會隨 3D 姿態轉動）
+   --------------------------------------------------------------- */
+const BALL_RGB = [null,[245,196,0],[23,70,196],[217,33,33],[91,42,134],[242,106,16],[15,122,58],[122,31,31],[17,17,17]];
+const colorOf = id => id<=8 ? BALL_RGB[id] : BALL_RGB[id-8];
+const groupOf = id => (id===0||id===8) ? null : (id<8?'solid':'stripe');
+const rgbStr = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+
+let SPR = 48, SP = null;      // 球體貼圖解析度與預先計算的球面法線/光照
+const NS = 48, numTex = [];   // 號碼貼圖（僅為球面貼圖紋理，非介面文字）
+(function buildNumbers(){
+  for(let id=1;id<=15;id++){
+    const c=document.createElement('canvas'); c.width=c.height=NS; const g=c.getContext('2d');
+    g.fillStyle='#000'; g.textAlign='center'; g.textBaseline='middle';
+    g.font = (id>9?'bold 30px':'bold 38px')+' Arial,sans-serif'; g.fillText(String(id),NS/2,NS/2+2);
+    const im=g.getImageData(0,0,NS,NS).data, a=new Float32Array(NS*NS);
+    for(let i=0;i<NS*NS;i++) a[i]=im[i*4+3]/255; numTex[id]=a;
+  }
+})();
+function buildSphere(){
+  const n=SPR*SPR; SP={px:new Float32Array(n),py:new Float32Array(n),pz:new Float32Array(n),alpha:new Float32Array(n),shade:new Float32Array(n),spec:new Float32Array(n)};
+  const rad=SPR/2-1.2;
+  let Lx=-.42,Ly=-.55,Lz=-.72; const ll=Math.hypot(Lx,Ly,Lz); Lx/=ll;Ly/=ll;Lz/=ll;   // 光源方向（指向光源，z<0 朝向觀察者）
+  let Hx=Lx,Hy=Ly,Hz=Lz-1; const hl=Math.hypot(Hx,Hy,Hz); Hx/=hl;Hy/=hl;Hz/=hl;       // 半角向量（Blinn-Phong）
+  for(let y=0;y<SPR;y++)for(let x=0;x<SPR;x++){
+    const i=y*SPR+x, dx=(x+.5-SPR/2)/rad, dy=(y+.5-SPR/2)/rad, r2=dx*dx+dy*dy, d=Math.sqrt(r2);
+    const al=clamp((1-d)*rad+.5,0,1); SP.alpha[i]=al; if(al<=0) continue;
+    const dz=-Math.sqrt(Math.max(0,1-r2));
+    SP.px[i]=dx;SP.py[i]=dy;SP.pz[i]=dz;
+    const nl=Math.max(0,dx*Lx+dy*Ly+dz*Lz), nh=Math.max(0,dx*Hx+dy*Hy+dz*Hz);
+    SP.shade[i]=(.30+.82*nl)*(.62+.38*(-dz));
+    SP.spec[i]=Math.pow(nh,60)*.95+Math.pow(nh,8)*.06;
+  }
+}
+const smooth=(a,e0,e1)=>{const t=clamp((a-e0)/(e1-e0),0,1);return t*t*(3-2*t)};
+function randQuat(){const u=Math.random(),v=Math.random(),w=Math.random();return[Math.sqrt(1-u)*Math.sin(TAU*v),Math.sqrt(1-u)*Math.cos(TAU*v),Math.sqrt(u)*Math.sin(TAU*w),Math.sqrt(u)*Math.cos(TAU*w)].reverse().map((x,i,a)=>x)}
+function qmat(q){const w=q[0],x=q[1],y=q[2],z=q[3];
+  return [1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w), 2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w), 2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]}
+/* 以角速度 ω 旋轉球姿態（世界座標系左乘） */
+function spinBall(b,dt){
+  const w=Math.hypot(b.wx,b.wy,b.wz); if(w<1e-3) return;
+  const ang=w*dt,s=Math.sin(ang/2)/w,c=Math.cos(ang/2),dx=b.wx*s,dy=b.wy*s,dz=b.wz*s,q=b.q;
+  let nw=c*q[0]-dx*q[1]-dy*q[2]-dz*q[3], nx=c*q[1]+dx*q[0]+dy*q[3]-dz*q[2],
+      ny=c*q[2]-dx*q[3]+dy*q[0]+dz*q[1], nz=c*q[3]+dx*q[2]-dy*q[1]+dz*q[0];
+  const l=Math.hypot(nw,nx,ny,nz); b.q=[nw/l,nx/l,ny/l,nz/l]; b.dirty=true;
+}
+function renderSprite(b){
+  const m=qmat(b.q),d=b.img.data,N=SPR*SPR,id=b.id,stripe=id>8,col=id?colorOf(id):null;
+  for(let i=0;i<N;i++){
+    const al=SP.alpha[i]; const o=i*4;
+    if(al<=0){d[o+3]=0;continue}
+    const x=SP.px[i],y=SP.py[i],z=SP.pz[i];
+    // local = Mᵀ · p（把螢幕上的球面點轉回球本身的座標）
+    const lx=m[0]*x+m[3]*y+m[6]*z, ly=m[1]*x+m[4]*y+m[7]*z, lz=m[2]*x+m[5]*y+m[8]*z;
+    let r,g,bl;
+    if(id===0){
+      r=g=244; bl=238;
+      if(Math.max(Math.abs(lx),Math.abs(ly),Math.abs(lz))>.982){r=205;g=45;bl=45}   // 白球上的 6 個紅點，讓旋轉可視化
+    }else{
+      r=col[0];g=col[1];bl=col[2];
+      if(stripe){const t=smooth(Math.abs(ly),.50,.57);r+=(250-r)*t;g+=(248-g)*t;bl+=(240-bl)*t}
+      const az=Math.abs(lz);
+      if(az>.88){                                   // 號碼圓貼片（球面兩側各一）
+        const pe=smooth(az,.875,.895),u=(lz<0?lx:-lx)/.475,v=ly/.475;
+        const tx=((u*.5+.5)*NS)|0,ty=((v*.5+.5)*NS)|0; let cov=0;
+        if(id!==0&&tx>=0&&tx<NS&&ty>=0&&ty<NS) cov=numTex[id>8?id:id][ty*NS+tx];
+        const pr=250*(1-cov)+18*cov,pg=248*(1-cov)+18*cov,pb=240*(1-cov)+18*cov;
+        r+=(pr-r)*pe;g+=(pg-g)*pe;bl+=(pb-bl)*pe;
+      }
+    }
+    const sh=SP.shade[i],sp=SP.spec[i]*255;
+    d[o]=clamp(r*sh+sp,0,255);d[o+1]=clamp(g*sh+sp,0,255);d[o+2]=clamp(bl*sh+sp,0,255);d[o+3]=al*255;
+  }
+  b.cx.putImageData(b.img,0,0); b.dirty=false;
+}
+function initSprite(b){
+  b.cv=document.createElement('canvas'); b.cv.width=b.cv.height=SPR; b.cx=b.cv.getContext('2d');
+  b.img=b.cx.createImageData(SPR,SPR); b.dirty=true;
+}
+function makeBall(id){return{id,x:0,y:0,vx:0,vy:0,wx:0,wy:0,wz:0,state:'table',q:randQuat(),dirty:true,sink:null,cv:null}}
+
+/* ---------------------------------------------------------------
+   四、遊戲狀態
+   --------------------------------------------------------------- */
+const balls = []; for(let i=0;i<16;i++) balls.push(makeBall(i));
+const G = {
+  state:'menu',               // menu | aim | strike | moving | over
+  turn:0, players:[{name:'你',group:null},{name:'AI',group:null}],
+  breakShot:true, ballInHand:true, aim:0, power:50, spin:{a:0,b:0},
+  shot:null, over:false, difficulty:1, fast:false, plugin:false, settle:0, strike:null, time:0, modal:0,
+  mode:'normal', peak:{skill:0, aiSkill:0, blocked:[], blockedMe:[], enemyTurns:0, playerTurns:0, enemyPluginUsed:0, myPluginUsed:0}
+};
+const AI = {phase:'think',t:0,plan:null,startAngle:0};
+
+function rack(){
+  balls.forEach(b=>{b.state='table';b.vx=b.vy=b.wx=b.wy=b.wz=0;b.q=randQuat();b.dirty=true;b.sink=null});
+  const solids=[1,2,3,4,5,6,7].sort(()=>Math.random()-.5), stripes=[9,10,11,12,13,14,15].sort(()=>Math.random()-.5);
+  const pos=new Array(15).fill(0); pos[4]=8;
+  const cornerA=solids.pop(),cornerB=stripes.pop();
+  if(Math.random()<.5){pos[10]=cornerA;pos[14]=cornerB}else{pos[10]=cornerB;pos[14]=cornerA}
+  const rest=solids.concat(stripes).sort(()=>Math.random()-.5);
+  for(let i=0;i<15;i++) if(!pos[i]) pos[i]=rest.pop();
+  const FX=L*.75, dxr=Math.sqrt(3)*R+.35, dyr=2*R+.4; let k=0;
+  for(let r=0;r<5;r++)for(let c=0;c<=r;c++){
+    const b=balls[pos[k++]]; b.x=FX+r*dxr; b.y=W/2+(c-r/2)*dyr;
+  }
+  const cb=balls[0]; cb.x=L*.25; cb.y=W/2;
+}
+const legalTargets=()=>{
+  const me=G.players[G.turn],onT=b=>b.state==='table';
+  if(me.group===null){const t=balls.filter(b=>onT(b)&&b.id!==0&&b.id!==8);return t.length?t:balls.filter(b=>b.id===8&&onT(b))}
+  if(remaining(me.group)===0) return balls.filter(b=>b.id===8&&onT(b));
+  return balls.filter(b=>onT(b)&&groupOf(b.id)===me.group);
+};
+const remaining = g => balls.filter(b=>b.id>0&&b.id!==8&&groupOf(b.id)===g&&b.state!=='pocketed').length;
+
+/* ---------------------------------------------------------------
+   五、物理引擎
+   步驟：①桌布摩擦與旋轉 ②連續碰撞偵測(CCD)運動 ③落袋判定
+   --------------------------------------------------------------- */
+/* ① 桌布摩擦：以「接觸點速度」判斷滑動 / 純滾動
+   接觸點(球底 r=(0,0,R))速度 v_c = (vx + R·ωy , vy − R·ωx)
+   滑動時：摩擦衝量 = μs·g·dt，方向與 v_c 相反；
+   線速度變化 Δv = F/m，角速度變化 Δω = r×F / I ；因此 v_c 的衰減率 = F/m·(1 + mR²/I) = 3.5·F/m。
+   若本步內可把 v_c 歸零（需要衝量 |v_c|/3.5 ≤ μs·g·dt）則直接轉為純滾動，無數值抖動。 */
+function applyCloth(b,dt){
+  const lowFric=(G.mode==='peak'&&b.id===0&&G.shot&&((G.shot.shooter===1&&G.peak.skill===5)||(G.shot.shooter===0&&G.peak.aiSkill===5)));
+  const effMuS=lowFric?P.muS/10:P.muS, effRoll=lowFric?P.rollDecel/10:P.rollDecel;
+  let cx=b.vx+R*b.wy, cy=b.vy-R*b.wx, s=Math.hypot(cx,cy), rolled=false;
+  if(s>1e-3){
+    const Jmax=effMuS*P.g*dt, Jneed=s/3.5; let Fx,Fy;
+    if(Jneed<=Jmax){Fx=-cx/3.5;Fy=-cy/3.5;rolled=true}
+    else{Fx=-Jmax*cx/s;Fy=-Jmax*cy/s}
+    b.vx+=Fx;b.vy+=Fy;
+    b.wx+=-Fy/(I_K*R); b.wy+=Fx/(I_K*R);       // Δω = r×F / I，其中 R/I = 1/(0.4R)
+  }else rolled=true;
+  if(rolled){                                    // 純滾動：只受滾動阻力（固定減速度）
+    const sp=Math.hypot(b.vx,b.vy);
+    if(sp>0){
+      const ns=Math.max(0,sp-effRoll*dt), k=ns/sp; b.vx*=k;b.vy*=k;
+      if(ns<5){b.vx=b.vy=0;b.wx=b.wy=0;b.wz=0;return}
+      b.wy=-b.vx/R; b.wx=b.vy/R;                // 滾動約束 ω 與 v 同步
+    }
+  }
+  if(b.wz!==0){                                  // 繞垂直軸的側旋因桌布扭轉摩擦而衰減
+    const d=P.spinDecay*dt; b.wz = Math.abs(b.wz)<=d?0:b.wz-Math.sign(b.wz)*d;
+  }
+}
+
+/* ② 連續碰撞：找出本步內最早事件（球-球 / 球-庫邊線 / 球-袋口尖端），推進到該時刻、解算碰撞，重複直到走完 dt */
+function findEvent(T){
+  let best=null,bt=T; const n=balls.length;
+  for(let i=0;i<n;i++){
+    const a=balls[i]; if(a.state!=='table') continue;
+    const ma=a.vx!==0||a.vy!==0;
+    for(let j=i+1;j<n;j++){
+      const b=balls[j]; if(b.state!=='table') continue;
+      if(!ma&&b.vx===0&&b.vy===0) continue;
+      const dx=b.x-a.x,dy=b.y-a.y,wx=b.vx-a.vx,wy=b.vy-a.vy,bb=dx*wx+dy*wy;
+      if(bb>=0) continue;                              // 正在分離
+      const c=dx*dx+dy*dy-4*R*R; let t;
+      if(c<=1e-9) t=0;                                  // 已接觸且互相靠近
+      else{const aa=wx*wx+wy*wy,disc=bb*bb-aa*c; if(disc<0) continue; t=(-bb-Math.sqrt(disc))/aa}  // |d + w·t| = 2R 的最小根
+      if(t<bt){bt=t;best={k:0,a,b,t}}
+    }
+    if(!ma) continue;
+    for(const w of WALLS){
+      const vn=a.vx*w.nx+a.vy*w.ny; if(vn>=0) continue;
+      const d=(a.x-w.ax)*w.nx+(a.y-w.ay)*w.ny; if(d<0) continue;
+      let t=(d-R)/(-vn); if(t<0) t=0; if(t>=bt) continue;
+      const s=(a.x+a.vx*t-w.ax)*w.dx+(a.y+a.vy*t-w.ay)*w.dy;
+      if(s<0||s>w.len) continue;
+      bt=t;best={k:1,a,w,t};
+    }
+    for(const q of TIPS){
+      const dx=a.x-q.x,dy=a.y-q.y,bb=dx*a.vx+dy*a.vy; if(bb>=0) continue;
+      const c=dx*dx+dy*dy-R*R; let t;
+      if(c<=1e-9) t=0; else{const aa=a.vx*a.vx+a.vy*a.vy,disc=bb*bb-aa*c; if(disc<0) continue; t=(-bb-Math.sqrt(disc))/aa}
+      if(t<bt){bt=t;best={k:2,a,q,t}}
+    }
+  }
+  return best;
+}
+function advance(t){for(const b of balls) if(b.state==='table'){b.x+=b.vx*t;b.y+=b.vy*t}}
+
+/* 球-球碰撞：法向 = 彈性衝量（恢復係數 e），切向 = 表面摩擦（庫侖限制）→ 傳遞側旋、產生 throw
+   法向衝量 Jn = (1+e)·v_rel_n / (1/mA+1/mB)；
+   切向（水平切線 t，與繞垂直軸的 ωz 耦合）等效質量項 = 1/mA+1/mB+R²/IA+R²/IB = 7，
+   Jt = clamp(u_t/7, ±μ·Jn)。 */
+function ballBall(a,b){
+  let nx=b.x-a.x,ny=b.y-a.y; const d=Math.hypot(nx,ny)||1; nx/=d;ny/=d;
+  const vrn=(a.vx-b.vx)*nx+(a.vy-b.vy)*ny; if(vrn<=0) return;
+  const tx=-ny,ty=nx;
+  const ut=(a.vx-b.vx)*tx+(a.vy-b.vy)*ty+R*(a.wz+b.wz);       // 接觸點切向滑動速度
+  const Jn=(1+P.eBall)*vrn/2;
+  a.vx-=Jn*nx;a.vy-=Jn*ny;b.vx+=Jn*nx;b.vy+=Jn*ny;
+  const lim=P.muBall*Jn, Jt=clamp(ut/7,-lim,lim);
+  a.vx-=Jt*tx;a.vy-=Jt*ty;b.vx+=Jt*tx;b.vy+=Jt*ty;
+  a.wz-=Jt/(I_K*R); b.wz-=Jt/(I_K*R);
+  const sh=G.shot;
+  if(sh&&sh.firstContact===null){ if(a.id===0) sh.firstContact=b.id; else if(b.id===0) sh.firstContact=a.id; }
+  if(G.state==='moving') Sfx.hit(vrn);
+}
+/* 球-庫邊碰撞（n = 由庫邊指向球桌內側的單位法向）
+   法向：恢復係數隨速度遞減；切向：庫邊摩擦與側旋 ωz 耦合 → 側旋(英式)會改變反彈角、並被庫邊消耗/反轉
+   接觸點切向速度 u_t = v·t − R·ωz；等效質量項 = 1 + R²/I = 3.5。 */
+function cushionHit(b,nx,ny){
+  const vn=b.vx*nx+b.vy*ny; if(vn>=0) return;
+  const tx=-ny,ty=nx, ut=(b.vx*tx+b.vy*ty)-R*b.wz;
+  const e=clamp(P.eCushMax+.02-P.eCushSlope*(-vn),P.eCushMin,P.eCushMax);
+  const jn=-(1+e)*vn;
+  b.vx+=jn*nx;b.vy+=jn*ny;
+  const lim=P.muCush*jn,jt=clamp(ut/3.5,-lim,lim);
+  b.vx-=jt*tx;b.vy-=jt*ty; b.wz+=jt/(I_K*R);
+  const sh=G.shot;
+  if(sh){ if(sh.firstContact!==null) sh.railAfter=true; if(b.id!==0) sh.railBalls.add(b.id); if(sh.firstContact!==null&&b.id!==0) sh.bankBalls.add(b.id); }
+  if(G.state==='moving') Sfx.cushion(-vn);
+}
+function stepPhysics(dt){
+  for(const b of balls) if(b.state==='table'&&(b.vx||b.vy||b.wx||b.wy||b.wz)) applyCloth(b,dt);
+  let rem=dt,guard=0;
+  while(rem>1e-9&&guard++<90){
+    const ev=findEvent(rem);
+    if(!ev){advance(rem);rem=0;break}
+    advance(ev.t); rem-=ev.t;
+    if(ev.k===0) ballBall(ev.a,ev.b);
+    else if(ev.k===1) cushionHit(ev.a,ev.w.nx,ev.w.ny);
+    else{const dx=ev.a.x-ev.q.x,dy=ev.a.y-ev.q.y,d=Math.hypot(dx,dy)||1;cushionHit(ev.a,dx/d,dy/d)}
+  }
+  if(rem>1e-9) advance(rem);
+  // 保險：極端重疊時把兩球沿球心連線推開
+  for(let i=0;i<16;i++){const a=balls[i];if(a.state!=='table')continue;
+    for(let j=i+1;j<16;j++){const b=balls[j];if(b.state!=='table')continue;
+      const dx=b.x-a.x,dy=b.y-a.y,d2=dx*dx+dy*dy;
+      if(d2<4*R*R-.01&&d2>1e-9){const d=Math.sqrt(d2),o=(2*R-d)/2,nx=dx/d,ny=dy/d;a.x-=nx*o;a.y-=ny*o;b.x+=nx*o;b.y+=ny*o}}}
+  // ③ 落袋判定
+  for(const b of balls){
+    if(b.state!=='table') continue;
+    let hit=null;
+    for(const pk of POCKETS){const dx=b.x-pk.x,dy=b.y-pk.y;if(dx*dx+dy*dy<pk.r*pk.r){hit=pk;break}}
+    if(!hit&&(b.x<-R*.5||b.x>L+R*.5||b.y<-R*.5||b.y>W+R*.5)){          // 保險：越界視為落入最近的袋
+      let bd=1e9;for(const pk of POCKETS){const d=Math.hypot(b.x-pk.x,b.y-pk.y);if(d<bd){bd=d;hit=pk}}}
+    if(hit) pocketBall(b,hit);
+  }
+}
+function pocketBall(b,pk){
+  b.state='sinking'; b.sink={t:0,x0:b.x,y0:b.y,px:pk.x,py:pk.y,sp:Math.hypot(b.vx,b.vy)};
+  b.vx=b.vy=0; b.wx=b.wy=b.wz=0;
+  if(G.shot){ G.shot.pocketed.push(b.id); G.shot.pocketOf[b.id]=POCKETS.indexOf(pk); }
+  Sfx.pocket();
+}
+const allStopped = () => balls.every(b=>b.state==='pocketed'||(b.state==='table'&&b.vx===0&&b.vy===0&&Math.abs(b.wx)+Math.abs(b.wy)<1e-6));
+
+/* ---------------------------------------------------------------
+   六、出桿（力度 / 旋球 → 白球初速與角速度）
+   v0 = Vmax × 力度%
+   擊點偏移：b（上+/下−，以 R 為單位）、a（右+/左−）
+   上下旋：ω_top = 2.5·v0·b/R，沿 (dy, −dx) 方向（b=0.4 時恰為純滾動）
+   側旋  ：ωz = −2.5·v0·a/R（右旋為逆時針）
+   出桿偏轉(squirt)：角度 −= 0.052·a
+   --------------------------------------------------------------- */
+function launchCue(){
+  const st=G.strike, cb=balls[0], v0=P.Vmax*st.power, a=st.spin.a, bb=st.spin.b;
+  const ang=st.angle-P.squirt*a, dx=Math.cos(ang), dy=Math.sin(ang);
+  cb.vx=v0*dx;cb.vy=v0*dy;
+  const k=2.5*v0*bb/R; cb.wx=k*dy; cb.wy=-k*dx; cb.wz=-2.5*v0*a/R;
+  const me=G.players[G.turn];
+  G.shot={firstContact:null,pocketed:[],pocketOf:{},bankBalls:new Set(),railAfter:false,railBalls:new Set(),isBreak:G.breakShot,
+          shooter:G.turn,clearedBefore:!!(me.group&&remaining(me.group)===0)};
+  if(G.plugin&&G.mode==='peak'){ const opp3=G.turn===0?G.peak.aiSkill===3:G.peak.skill===3; if(opp3){ if(G.turn===0) G.peak.myPluginUsed++; else G.peak.enemyPluginUsed++; G.plugin=false; $('pluginBtn').classList.remove('on'); } }
+  G.ballInHand=false; G.state='moving'; G.settle=0; G.strike=null; updateHUD();
+}
+function startStrike(angle,power,spin){
+  G.strike={t:0,dur:.2,angle,power,spin:{a:spin.a,b:spin.b},pull0:cuePull(power)};
+  G.state='strike'; Sfx.cue(power); updateHUD();
+}
+const cuePull = p => 10+p*210;
+
+/* ---------------------------------------------------------------
+   七、規則判定
+   --------------------------------------------------------------- */
+function findFree(x,y,restrictKitchen){
+  const ok=(px,py)=>px>=R&&px<=L-R&&py>=R&&py<=W-R&&(!restrictKitchen||px<=L*.25)&&
+    balls.every(b=>b.id===0||b.state!=='table'||Math.hypot(b.x-px,b.y-py)>=2*R+.6);
+  if(ok(x,y)) return{x,y};
+  for(let r=10;r<900;r+=10)for(let a=0;a<TAU;a+=.35){const px=x+Math.cos(a)*r,py=y+Math.sin(a)*r;if(ok(px,py))return{x:px,y:py}}
+  return{x,y};
+}
+function validCuePos(x,y){
+  if(x<R||x>L-R||y<R||y>W-R) return false;
+  if(G.breakShot&&G.ballInHand&&x>L*.25) return false;
+  return balls.every(b=>b.id===0||b.state!=='table'||Math.hypot(b.x-x,b.y-y)>=2*R+.6);
+}
+function finishShot(){
+  const s=G.shot,me=G.players[G.turn],opp=G.players[1-G.turn],pk=s.pocketed;
+  const cueIn=pk.includes(0); let eightIn=pk.includes(8);
+  let objIn=pk.filter(id=>id!==0&&id!==8);
+  if(G.mode==='peak'&&!s.isBreak){
+    const blockedFor=G.turn===1?G.peak.blocked:G.peak.blockedMe;
+    const hasBan=(G.turn===1&&G.peak.skill===1)||(G.turn===0&&G.peak.aiSkill===1);
+    const isBlocked=id=>hasBan&&blockedFor.includes(s.pocketOf[id]);
+    const valid=id=>s.bankBalls.has(id)&&!isBlocked(id);
+    const badObj=objIn.filter(id=>!valid(id));
+    for(const id of badObj){ const b=balls[id], f=findFree(L*.75,W/2,false); b.state='table'; b.x=f.x; b.y=f.y; b.vx=b.vy=b.wx=b.wy=b.wz=0; const ix=pk.indexOf(id); if(ix>=0) pk.splice(ix,1); }
+    objIn=objIn.filter(valid);
+    if(eightIn&&!valid(8)){ const b8=balls[8], f=findFree(L*.75,W/2,false); b8.state='table'; b8.x=f.x; b8.y=f.y; b8.vx=b8.vy=0; const ix=pk.indexOf(8); if(ix>=0) pk.splice(ix,1); eightIn=false; toast((s.bankBalls.has(8)&&isBlocked(8))?'巔招：封禁袋口，進了也不算':'巔峰玩法：須翻袋才算進球，直接打進不算',2600,true); }
+    else if(badObj.length) toast(badObj.some(id=>s.bankBalls.has(id)&&isBlocked(id))?'巔招：封禁袋口，進了也不算':'巔峰玩法：須翻袋才算進球，直接打進不算',2600,true);
+  }
+  let foul=false; const why=[];
+  if(cueIn){foul=true;why.push('白球落袋')}
+  if(s.firstContact===null){foul=true;why.push('未擊中任何球')}
+  else if(me.group===null){ if(s.firstContact===8){foul=true;why.push('開放檯面先擊中黑8')} }
+  else if(s.clearedBefore){ if(s.firstContact!==8){foul=true;why.push('應先擊中黑8')} }
+  else if(groupOf(s.firstContact)!==me.group){foul=true;why.push('先擊中對方球或黑8')}
+  const railOK = s.isBreak ? (objIn.length>0||eightIn||s.railBalls.size>=4) : (pk.some(id=>id!==0)||s.railAfter);
+  if(!railOK&&!foul){foul=true;why.push(s.isBreak?'開球不足4顆球觸庫':'擊球後無球觸庫')}
+
+  // ---- 黑8 ----
+  if(eightIn){
+    if(s.isBreak){                                   // 開球黑8落袋：重新擺回置球點
+      const b8=balls[8],f=findFree(L*.75,W/2,false); b8.state='table';b8.x=f.x;b8.y=f.y;b8.vx=b8.vy=0;b8.dirty=true;
+      eightIn=false; toast('開球黑8落袋，已放回置球點');
+    }else{
+      const win=!foul&&s.clearedBefore;
+      endGame(win?G.turn:1-G.turn, win?`${me.name}清台後合法打進黑8！`:
+        (cueIn?'打進黑8時白球落袋':(s.clearedBefore?'打進黑8時犯規':'過早打進黑8')));
+      return;
+    }
+  }
+  // ---- 球組分配（開球後第一次合法進球）----
+  if(me.group===null&&!foul&&!s.isBreak&&objIn.length>0){
+    const g=groupOf(objIn[0]); me.group=g; opp.group=g==='solid'?'stripe':'solid';
+    toast(`${me.name}的目標：${g==='solid'?'實心球 (1-7)':'條紋球 (9-15)'}`);
+  }
+  let cont=false;
+  if(!foul){ if(s.isBreak) cont=objIn.length>0; else if(me.group) cont=objIn.some(id=>groupOf(id)===me.group); }
+  G.breakShot=false;
+  if(cueIn){ const f=findFree(L*.25,W/2,false),cb=balls[0]; cb.state='table';cb.x=f.x;cb.y=f.y;cb.vx=cb.vy=cb.wx=cb.wy=cb.wz=0 }
+  if(foul){
+    G.turn=1-G.turn; G.ballInHand=true;
+    toast(`犯規：${why.join('、')}　→ ${G.players[G.turn].name}獲得自由球`,3200,true);
+  }else if(!cont){
+    G.turn=1-G.turn; G.ballInHand=false;
+    toast(`換${G.players[G.turn].name}擊球`);
+  }else toast(`${me.name}進球，繼續擊球！`);
+  beginTurn();
+}
+function beginTurn(){
+  G.state='aim'; G.spin={a:0,b:0}; G.shot=null; G.strike=null; G.power=50; updatePowerUI();
+  if(G.mode==='peak'){
+    if(syncExtraPockets()&&tableLayer) buildTable();
+    if(G.turn===1) G.peak.enemyTurns++; else G.peak.playerTurns++;
+    if(G.turn===1&&G.peak.skill===1&&G.peak.enemyTurns%2===1){ const idx=[0,1,2,3,4,5]; G.peak.blocked=[]; for(let k=0;k<3;k++){ G.peak.blocked.push(idx.splice(Math.floor(Math.random()*idx.length),1)[0]); } toast('巔招：敵方本2回合封禁 3 個袋口',2600,true); }
+    if(G.turn===0&&G.peak.aiSkill===1&&G.peak.playerTurns%2===1){ const idx=[0,1,2,3,4,5]; G.peak.blockedMe=[]; for(let k=0;k<3;k++){ G.peak.blockedMe.push(idx.splice(Math.floor(Math.random()*idx.length),1)[0]); } toast('AI 巔招：你本2回合封禁 3 個袋口',2600,true); }
+    if(G.turn===0&&G.peak.skill===2&&G.peak.playerTurns%3===0){ G.ballInHand=true; toast('巔招：本回合可隨意擺白球',2600); }
+    if(G.turn===1&&G.peak.aiSkill===2&&G.peak.enemyTurns%3===0){ G.ballInHand=true; toast('AI 巔招：本回合 AI 可隨意擺白球',2600); }
+    const oppSkill3=G.turn===0?G.peak.aiSkill===3:G.peak.skill===3;
+    if(oppSkill3&&G.plugin&&G.players[G.turn].group&&remaining(G.players[G.turn].group)===0){ G.plugin=false; $('pluginBtn').classList.remove('on'); }
+  }
+  if(G.turn===0){
+    const t=legalTargets(),cb=balls[0];
+    if(t.length){let bd=1e9,bb=t[0];t.forEach(b=>{const d=Math.hypot(b.x-cb.x,b.y-cb.y);if(d<bd){bd=d;bb=b}});G.aim=Math.atan2(bb.y-cb.y,bb.x-cb.x)}
+  }else{AI.phase='think';AI.t=0;AI.plan=null}
+  updateHUD(); drawSpinIcon();
+}
+function endGame(winner,reason){
+  G.state='over'; G.over=true; updateHUD();
+  setTimeout(()=>{
+    $('resTitle').textContent = winner===0?'🎉 你贏了！':'AI 獲勝';
+    $('resMsg').textContent = reason;
+    showModal('resultModal'); winner===0?Sfx.win():Sfx.lose();
+  },900);
+}
+function syncExtraPockets(){
+  const want=(G.mode==='peak'&&((G.turn===0&&G.peak.skill===4)||(G.turn===1&&G.peak.aiSkill===4)));
+  const has=POCKETS.some(p=>p.extra);
+  if(want===has) return false;
+  for(let i=POCKETS.length-1;i>=0;i--) if(POCKETS[i].extra) POCKETS.splice(i,1);
+  if(want) POCKETS.push({x:0,y:W/2,r:44,vx:-20,vy:W/2,vr:54,side:true,extra:true},{x:L,y:W/2,r:44,vx:L+20,vy:W/2,vr:54,side:true,extra:true});
+  return true;
+}
+function newGame(){
+  G.over=false;G.turn=0;G.players[0].group=null;G.players[1].group=null;G.breakShot=true;G.ballInHand=true;
+  G.peak.blocked=[]; G.peak.blockedMe=[]; G.peak.enemyTurns=0; G.peak.playerTurns=1; G.peak.enemyPluginUsed=0; G.peak.myPluginUsed=0; G.plugin=false; $('pluginBtn').classList.remove('on');
+  if(G.mode==='peak'&&G.peak.aiSkill===1){ const idx=[0,1,2,3,4,5]; for(let k=0;k<3;k++){ G.peak.blockedMe.push(idx.splice(Math.floor(Math.random()*idx.length),1)[0]); } }
+  syncExtraPockets();
+  if(tableLayer) buildTable();
+  G.aim=0;G.power=50;G.spin={a:0,b:0};G.shot=null;G.fast=false;$('ffBtn').classList.remove('on');
+  rack(); G.state='aim'; AI.plan=null; updatePowerUI(); updateHUD(); drawSpinIcon();
+}
+
+/* ---------------------------------------------------------------
+   八、AI
+   策略：列舉「目標球 × 6 個球袋」，計算鬼球位置（ghost ball）、切角、路徑是否被擋、
+   袋口尖端是否擋住，依距離與切角打分；力度由「目標球需滾到袋口的距離 + 白球行進距離」反推。
+   --------------------------------------------------------------- */
+function segDist(px,py,x1,y1,x2,y2){
+  const dx=x2-x1,dy=y2-y1,l2=dx*dx+dy*dy; let t=l2>0?((px-x1)*dx+(py-y1)*dy)/l2:0; t=clamp(t,0,1);
+  return Math.hypot(px-(x1+dx*t),py-(y1+dy*t));
+}
+function blocked(x1,y1,x2,y2,clear,list,skip){
+  for(const b of list){ if(b===skip) continue; if(segDist(b.x,b.y,x1,y1,x2,y2)<clear) return true; } return false;
+}
+function evalBankShots(cx,cy,targets){
+  const out=[], table=balls.filter(b=>b.state==='table'&&b.id!==0);
+  const CUSH=[
+    {axis:'y',pos:0,ok:v=>(v>=GC&&v<=L/2-GS)||(v>=L/2+GS&&v<=L-GC)},
+    {axis:'y',pos:W,ok:v=>(v>=GC&&v<=L/2-GS)||(v>=L/2+GS&&v<=L-GC)},
+    {axis:'x',pos:0,ok:v=>v>=GC&&v<=W-GC},
+    {axis:'x',pos:L,ok:v=>v>=GC&&v<=W-GC}
+  ];
+  for(const t of targets)for(const pk of POCKETS){
+    for(const cu of CUSH){
+      const mx=cu.axis==='y'?pk.x:2*cu.pos-pk.x, my=cu.axis==='y'?2*cu.pos-pk.y:pk.y;
+      let bx,by;
+      if(cu.axis==='y'){ const den=my-t.y; if(Math.abs(den)<1e-6) continue; const s=(cu.pos-t.y)/den; if(s<0||s>1) continue; bx=t.x+(mx-t.x)*s; by=cu.pos; if(!cu.ok(bx)) continue; }
+      else{ const den=mx-t.x; if(Math.abs(den)<1e-6) continue; const s=(cu.pos-t.x)/den; if(s<0||s>1) continue; bx=cu.pos; by=t.y+(my-t.y)*s; if(!cu.ok(by)) continue; }
+      let nearPk=false; for(const q of POCKETS){ if(Math.hypot(bx-q.x,by-q.y)<70){ nearPk=true; break; } } if(nearPk) continue;
+      let ex=bx-t.x,ey=by-t.y; const dB1=Math.hypot(ex,ey); if(dB1<30) continue; ex/=dB1; ey/=dB1;
+      const dB2=Math.hypot(bx-pk.x,by-pk.y), d2=dB1+dB2;
+      const gx=t.x-ex*2*R, gy=t.y-ey*2*R;
+      if(gx<R||gx>L-R||gy<R||gy>W-R) continue;
+      let fx=gx-cx,fy=gy-cy; const d1=Math.hypot(fx,fy); if(d1<2) continue; fx/=d1; fy/=d1;
+      const cosCut=fx*ex+fy*ey; if(cosCut<.3) continue;
+      if(blocked(cx,cy,gx,gy,2*R-2,table,t)) continue;
+      if(blocked(t.x,t.y,bx,by,2*R-2,table,t)) continue;
+      if(blocked(bx,by,pk.x,pk.y,2*R-2,table,t)) continue;
+      let tipBlk=false;
+      for(const q of TIPS){ if(Math.hypot(q.x-pk.x,q.y-pk.y)>190) continue; if(segDist(q.x,q.y,bx,by,pk.x,pk.y)<R+1){ tipBlk=true; break; } }
+      if(tipBlk) continue;
+      const score=100-d1*.012-d2*.02-(1-cosCut)*55-8+(pk.side?-2:2);
+      const vt=Math.sqrt(2*P.rollDecel*d2)+220, vi=vt/Math.max(cosCut,.3)/.97*1.15, v0=Math.sqrt(vi*vi+2*650*d1);
+      out.push({t,pk,angle:Math.atan2(fy,fx),score,power:clamp(v0/P.Vmax,.14,1),cosCut});
+    }
+  }
+  out.sort((a,b)=>b.score-a.score); return out;
+}
+function evalShots(cx,cy,targets){
+  if(G.mode==='peak'&&!G.breakShot) return evalBankShots(cx,cy,targets);
+  const out=[], table=balls.filter(b=>b.state==='table'&&b.id!==0);
+  for(const t of targets)for(const pk of POCKETS){
+    let ex=pk.x-t.x,ey=pk.y-t.y; const d2=Math.hypot(ex,ey); ex/=d2;ey/=d2;
+    const gx=t.x-ex*2*R, gy=t.y-ey*2*R;                          // 鬼球：白球擊中目標瞬間的球心
+    if(gx<R||gx>L-R||gy<R||gy>W-R) continue;
+    let fx=gx-cx,fy=gy-cy; const d1=Math.hypot(fx,fy); if(d1<2) continue; fx/=d1;fy/=d1;
+    const cosCut=fx*ex+fy*ey; if(cosCut<.3) continue;            // 切角需 < 約 72°
+    if(blocked(cx,cy,gx,gy,2*R-2,table,t)) continue;
+    if(blocked(t.x,t.y,pk.x,pk.y,2*R-2,table,t)) continue;
+    let tipBlk=false;
+    for(const q of TIPS){ if(Math.hypot(q.x-pk.x,q.y-pk.y)>190) continue; if(segDist(q.x,q.y,t.x,t.y,pk.x,pk.y)<R+1){tipBlk=true;break} }
+    if(tipBlk) continue;
+    const score=100-d1*.012-d2*.02-(1-cosCut)*55+(pk.side?-2:2);
+    const vt=Math.sqrt(2*P.rollDecel*d2)+220, vi=vt/Math.max(cosCut,.3)/.97, v0=Math.sqrt(vi*vi+2*650*d1);
+    out.push({t,pk,angle:Math.atan2(fy,fx),score,power:clamp(v0/P.Vmax,.14,1),cosCut});
+  }
+  out.sort((a,b)=>b.score-a.score); return out;
+}
+function gauss(){return Math.sqrt(-2*Math.log(Math.random()+1e-9))*Math.cos(TAU*Math.random())}
+function aiPlan(){
+  const cb=balls[0], diff=G.difficulty, sigma=[2.2,.8,.25][diff]*Math.PI/180, pn=[.14,.07,.03][diff];
+  let plan={angle:0,power:.5,spin:{a:0,b:0}};
+  // 開球
+  if(G.breakShot&&G.ballInHand){
+    const y=W/2+(Math.random()-.5)*160; cb.x=L*.2;cb.y=y; cb.dirty=true;
+    const apex=balls.filter(b=>b.id>0&&b.state==='table').sort((a,b)=>a.x-b.x)[0];
+    plan.angle=Math.atan2(apex.y-cb.y,apex.x-cb.x)+gauss()*.004; plan.power=1; return plan;
+  }
+  const targets=legalTargets();
+  let list;
+  if(G.ballInHand){                                              // 自由球：掃描候選擺放點，挑最佳擊球
+    let bestS=-1e9,bp=null,bl=null;
+    for(let gx=70;gx<L-60;gx+=110)for(let gy=70;gy<W-60;gy+=110){
+      if(!validCuePos(gx,gy)) continue; const l=evalShots(gx,gy,targets); if(l.length&&l[0].score>bestS){bestS=l[0].score;bp={x:gx,y:gy};bl=l}
+    }
+    if(bp){cb.x=bp.x;cb.y=bp.y;list=bl}
+    else{const f=findFree(L*.35,W/2,false);cb.x=f.x;cb.y=f.y;list=[]}
+    cb.dirty=true;
+  }else list=evalShots(cb.x,cb.y,targets);
+  if(list.length){
+    const pick = diff===0 ? list[Math.min(list.length-1,Math.floor(Math.random()*Math.min(3,list.length)))] : list[0];
+    plan.angle=pick.angle+gauss()*sigma; plan.power=1;
+    plan.spin={a:0,b:pick.cosCut>.9&&diff>0?.2:0};               // 近直球時加一點跟進(上旋)以控制走位
+  }else{                                                         // 沒有可進球的路線：輕打最近的目標球（防守）
+    let bd=1e9,bt=targets[0];targets.forEach(b=>{const d=Math.hypot(b.x-cb.x,b.y-cb.y);if(d<bd){bd=d;bt=b}});
+    plan.angle=Math.atan2(bt.y-cb.y,bt.x-cb.x)+gauss()*sigma; plan.power=1;
+  }
+  return plan;
+}
+function updateAI(dt){
+  AI.t+=dt;
+  if(AI.phase==='think'){
+    if(!AI.plan) AI.plan=aiPlan();
+    if(AI.t>.95){AI.phase='aim';AI.t=0;AI.startAngle=G.aim;G.ballInHand=false;updateHUD()}
+  }else if(AI.phase==='aim'){
+    const k=clamp(AI.t/.9,0,1),e=k*k*(3-2*k);
+    G.aim=AI.startAngle+normAng(AI.plan.angle-AI.startAngle)*e;
+    G.power=Math.round(lerp(8,AI.plan.power*100,e)); updatePowerUI();
+    if(AI.t>1.35){AI.phase='fire'; G.power=Math.round(AI.plan.power*100); G.spin=AI.plan.spin; updatePowerUI(); startStrike(AI.plan.angle,AI.plan.power,AI.plan.spin)}
+  }
+}
+
+/* ---------------------------------------------------------------
+   九、渲染
+   --------------------------------------------------------------- */
+const canvas=$('game'),ctx=canvas.getContext('2d');
+let dpr=1,pxW=0,pxH=0,sc=1,ox=0,oy=0,tableLayer=null,shadowSpr=null;
+function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+
+/* 預先繪製靜態球檯（木框、庫邊、桌布、袋口、菱形標記）到離屏畫布 */
+function buildTable(){
+  tableLayer=document.createElement('canvas'); tableLayer.width=pxW; tableLayer.height=pxH;
+  const g=tableLayer.getContext('2d'), rnd=mulberry32(11);
+  let bg=g.createRadialGradient(pxW/2,pxH*.45,pxH*.1,pxW/2,pxH/2,pxW*.75); bg.addColorStop(0,'#25332f'); bg.addColorStop(1,'#040708');
+  g.fillStyle=bg; g.fillRect(0,0,pxW,pxH);
+  g.save(); g.translate(ox,oy); g.scale(sc,sc);
+  const OX=-RAIL,OY=-RAIL,OW=L+2*RAIL,OH=W+2*RAIL,C=34;
+  g.save(); g.shadowColor='rgba(0,0,0,.7)'; g.shadowBlur=42*sc; g.shadowOffsetY=16*sc; rr(g,OX,OY,OW,OH,46); g.fillStyle='#3a2212'; g.fill(); g.restore();
+  // 木框
+  let wg=g.createLinearGradient(0,OY,0,OY+OH); wg.addColorStop(0,'#9a6238'); wg.addColorStop(.5,'#5f3920'); wg.addColorStop(1,'#7c4a28');
+  rr(g,OX,OY,OW,OH,46); g.fillStyle=wg; g.fill();
+  g.save(); rr(g,OX,OY,OW,OH,46); g.clip();
+  for(let i=0;i<320;i++){
+    const horiz=i%2===0, light=rnd()<.5; g.strokeStyle=light?'rgba(255,220,170,.07)':'rgba(30,12,2,.16)'; g.lineWidth=.8+rnd()*1.6; g.beginPath();
+    if(horiz){const y=rnd()<.5?OY+rnd()*(RAIL-C):W+C+rnd()*(RAIL-C),x=OX+rnd()*OW,l=150+rnd()*600;g.moveTo(x,y);g.bezierCurveTo(x+l/3,y+rnd()*3-1.5,x+l*2/3,y+rnd()*3-1.5,x+l,y)}
+    else{const x=rnd()<.5?OX+rnd()*(RAIL-C):L+C+rnd()*(RAIL-C),y=OY+rnd()*OH,l=100+rnd()*400;g.moveTo(x,y);g.bezierCurveTo(x+rnd()*3-1.5,y+l/3,x+rnd()*3-1.5,y+l*2/3,x,y+l)}
+    g.stroke();
+  }
+  g.restore();
+  rr(g,OX+3,OY+3,OW-6,OH-6,44); g.strokeStyle='rgba(255,230,190,.28)'; g.lineWidth=3; g.stroke();
+  rr(g,-C-2,-C-2,L+2*C+4,W+2*C+4,10); g.strokeStyle='rgba(0,0,0,.6)'; g.lineWidth=4; g.stroke();
+  // 桌布
+  rr(g,-C,-C,L+2*C,W+2*C,8);
+  let fg=g.createRadialGradient(L/2,W/2,80,L/2,W/2,L*.62); fg.addColorStop(0,'#32a368'); fg.addColorStop(.55,'#1f8450'); fg.addColorStop(1,'#13633a');
+  g.fillStyle=fg; g.fill();
+  const nz=document.createElement('canvas'); nz.width=nz.height=128; const ng=nz.getContext('2d'),nd=ng.createImageData(128,128);
+  for(let i=0;i<128*128;i++){const v=rnd()*255|0;nd.data[i*4]=v;nd.data[i*4+1]=v;nd.data[i*4+2]=v;nd.data[i*4+3]=255}
+  ng.putImageData(nd,0,0);
+  g.save(); rr(g,-C,-C,L+2*C,W+2*C,8); g.clip(); g.globalAlpha=.07; g.globalCompositeOperation='overlay';
+  g.fillStyle=g.createPattern(nz,'repeat'); g.fillRect(-C,-C,L+2*C,W+2*C);
+  g.restore();
+  // 標記線與點
+  g.save(); g.strokeStyle='rgba(255,255,255,.2)'; g.lineWidth=1.8; g.beginPath(); g.moveTo(L*.25,0); g.lineTo(L*.25,W); g.stroke();
+  g.fillStyle='rgba(255,255,255,.35)'; [[L*.25,W/2],[L/2,W/2],[L*.75,W/2]].forEach(p=>{g.beginPath();g.arc(p[0],p[1],4.5,0,TAU);g.fill()}); g.restore();
+  // 庫邊（梯形橡膠，鼻部高光 + 內側陰影）
+  function cushion(w){
+    const d={x:w.dx,y:w.dy},n={x:w.nx,y:w.ny};
+    const A={x:w.ax,y:w.ay},B={x:w.bx,y:w.by};
+    const Ab={x:A.x-n.x*C-d.x*C*.8,y:A.y-n.y*C-d.y*C*.8},Bb={x:B.x-n.x*C+d.x*C*.8,y:B.y-n.y*C+d.y*C*.8};
+    const cg=g.createLinearGradient(A.x,A.y,A.x-n.x*C,A.y-n.y*C); cg.addColorStop(0,'#1f9558'); cg.addColorStop(1,'#0a4f2c');
+    g.beginPath(); g.moveTo(A.x,A.y); g.lineTo(B.x,B.y); g.lineTo(Bb.x,Bb.y); g.lineTo(Ab.x,Ab.y); g.closePath(); g.fillStyle=cg; g.fill();
+    const sg=g.createLinearGradient(A.x,A.y,A.x+n.x*18,A.y+n.y*18); sg.addColorStop(0,'rgba(0,0,0,.32)'); sg.addColorStop(1,'rgba(0,0,0,0)');
+    g.beginPath(); g.moveTo(A.x,A.y); g.lineTo(B.x,B.y); g.lineTo(B.x+n.x*18,B.y+n.y*18); g.lineTo(A.x+n.x*18,A.y+n.y*18); g.closePath(); g.fillStyle=sg; g.fill();
+    g.beginPath(); g.moveTo(A.x,A.y); g.lineTo(B.x,B.y); g.strokeStyle='rgba(150,240,185,.55)'; g.lineWidth=2.2; g.stroke();
+  }
+  WALLS.forEach(cushion);
+  // 菱形標記
+  function diamond(x,y,rot){g.save();g.translate(x,y);g.rotate(rot);g.beginPath();g.moveTo(0,-9);g.lineTo(6,0);g.lineTo(0,9);g.lineTo(-6,0);g.closePath();
+    g.fillStyle='#f3ead0';g.fill();g.strokeStyle='rgba(0,0,0,.45)';g.lineWidth=1.4;g.stroke();g.restore()}
+  for(let k=1;k<8;k++){ if(k===4) continue; diamond(L*k/8,-52,Math.PI/2); diamond(L*k/8,W+52,Math.PI/2) }
+  for(let k=1;k<4;k++){ diamond(-52,W*k/4,0); diamond(L+52,W*k/4,0) }
+  // 球袋
+  POCKETS.forEach(p=>{
+    g.beginPath(); g.arc(p.vx,p.vy,p.vr+9,0,TAU); let rg=g.createLinearGradient(p.vx-p.vr,p.vy-p.vr,p.vx+p.vr,p.vy+p.vr);
+    rg.addColorStop(0,'#6b4a30');rg.addColorStop(1,'#2a1a0e'); g.fillStyle=rg; g.fill();
+    g.beginPath(); g.arc(p.vx,p.vy,p.vr+3,0,TAU); g.fillStyle='#8f9aa3'; g.fill();
+    g.beginPath(); g.arc(p.vx,p.vy,p.vr,0,TAU); let hg=g.createRadialGradient(p.vx,p.vy,2,p.vx,p.vy,p.vr); hg.addColorStop(0,'#000'); hg.addColorStop(.7,'#05080a'); hg.addColorStop(1,'#14191d');
+    g.fillStyle=hg; g.fill();
+  });
+  g.restore();
+  // 暈影
+  let vg=g.createRadialGradient(pxW/2,pxH/2,pxH*.35,pxW/2,pxH/2,pxW*.62); vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,0,.42)');
+  g.fillStyle=vg; g.fillRect(0,0,pxW,pxH);
+}
+function buildShadow(){
+  shadowSpr=document.createElement('canvas'); shadowSpr.width=shadowSpr.height=64; const g=shadowSpr.getContext('2d');
+  const rg=g.createRadialGradient(32,32,6,32,32,32); rg.addColorStop(0,'rgba(0,0,0,.6)'); rg.addColorStop(.6,'rgba(0,0,0,.28)'); rg.addColorStop(1,'rgba(0,0,0,0)');
+  g.fillStyle=rg; g.fillRect(0,0,64,64);
+}
+function drawBall(b,scale,alpha){
+  if(b.dirty) renderSprite(b);
+  const s=2*R*SPR/(SPR-2.4)*scale;
+  ctx.globalAlpha=alpha*.9; ctx.drawImage(shadowSpr,b.x-1.55*R*scale+3.5,b.y-1.55*R*scale+6,3.1*R*scale,3.1*R*scale);
+  ctx.globalAlpha=alpha; ctx.drawImage(b.cv,b.x-s/2,b.y-s/2,s,s); ctx.globalAlpha=1;
+}
+/* 球桿：木紋桿身、桿頭、巧粉、金屬環、握把 */
+function drawCue(cb,angle,tipDist,lat){
+  ctx.save(); const rx=-Math.sin(angle),ry=Math.cos(angle);
+  ctx.translate(cb.x+rx*lat,cb.y+ry*lat); ctx.rotate(angle+Math.PI);
+  const len=1250,x0=tipDist,h=x=>2.3+(x-x0)/len*3.8;
+  function poly(xa,xb,fill,dy){ctx.beginPath();ctx.moveTo(xa,-h(xa)+dy);ctx.lineTo(xb,-h(xb)+dy);ctx.lineTo(xb,h(xb)+dy);ctx.lineTo(xa,h(xa)+dy);ctx.closePath();ctx.fillStyle=fill;ctx.fill()}
+  ctx.save(); ctx.translate(2,6); poly(x0,x0+len,'rgba(0,0,0,.28)',0); ctx.restore();   // 球桿落在桌面上的陰影
+  let sg=ctx.createLinearGradient(x0,0,x0+len,0);
+  sg.addColorStop(0,'#f1dcae'); sg.addColorStop(.55,'#d9b074'); sg.addColorStop(.56,'#2c1a10'); sg.addColorStop(1,'#1a0f09');
+  poly(x0+30,x0+len,sg,0);
+  poly(x0+6,x0+30,'#f7f3e8',0); poly(x0,x0+6,'#4d92d8',0);
+  poly(x0+len*.56,x0+len*.56+8,'#d4af37',0); poly(x0+len*.56+30,x0+len*.56+34,'#d4af37',0);
+  for(let i=0;i<7;i++) poly(x0+len*.68+i*22,x0+len*.68+i*22+10,'rgba(210,60,60,.75)',0);
+  const lg=ctx.createLinearGradient(0,-7,0,7); lg.addColorStop(0,'rgba(255,255,255,.38)'); lg.addColorStop(.45,'rgba(255,255,255,0)'); lg.addColorStop(1,'rgba(0,0,0,.4)');
+  ctx.beginPath();ctx.moveTo(x0,-h(x0));ctx.lineTo(x0+len,-h(x0+len));ctx.lineTo(x0+len,h(x0+len));ctx.lineTo(x0,h(x0));ctx.closePath();ctx.fillStyle=lg;ctx.fill();
+  ctx.restore();
+}
+/* 瞄準輔助線：理想預測（含出桿偏轉，不含旋轉對碰撞後軌跡的影響） */
+function drawGuide(cb,ang){
+  const dx=Math.cos(ang),dy=Math.sin(ang); let bt=1e9,hit=null;
+  for(const b of balls){ if(b.id===0||b.state!=='table') continue;
+    const ex=b.x-cb.x,ey=b.y-cb.y,pr=ex*dx+ey*dy; if(pr<=0) continue;
+    const pp=ex*ex+ey*ey-pr*pr; if(pp>=4*R*R) continue; const t=pr-Math.sqrt(4*R*R-pp); if(t<bt){bt=t;hit=b} }
+  let tw=1e9,wax='x';
+  if(dx>1e-9){const t=(L-R-cb.x)/dx;if(t<tw){tw=t;wax='x'}}else if(dx<-1e-9){const t=(R-cb.x)/dx;if(t<tw){tw=t;wax='x'}}
+  if(dy>1e-9){const t=(W-R-cb.y)/dy;if(t<tw){tw=t;wax='y'}}else if(dy<-1e-9){const t=(R-cb.y)/dy;if(t<tw){tw=t;wax='y'}}
+  tw=Math.max(0,tw);
+  ctx.save(); ctx.lineCap='round'; ctx.lineWidth=2.4; ctx.strokeStyle='rgba(255,255,255,.85)'; ctx.setLineDash([12,9]);
+  if(hit&&bt<tw){
+    const ex=cb.x+dx*bt,ey=cb.y+dy*bt;
+    ctx.beginPath();ctx.moveTo(cb.x,cb.y);ctx.lineTo(ex,ey);ctx.stroke();
+    ctx.setLineDash([]); ctx.lineWidth=2; ctx.beginPath();ctx.arc(ex,ey,R,0,TAU);ctx.strokeStyle='rgba(255,255,255,.9)';ctx.stroke();
+    const nx=(hit.x-ex)/(2*R),ny=(hit.y-ey)/(2*R);
+    ctx.lineWidth=3; ctx.strokeStyle='rgba(255,230,120,.9)'; ctx.beginPath();ctx.moveTo(hit.x,hit.y);ctx.lineTo(hit.x+nx*300,hit.y+ny*300);ctx.stroke();
+    let tx=dx-(dx*nx+dy*ny)*nx,ty=dy-(dx*nx+dy*ny)*ny; const m=Math.hypot(tx,ty);
+    if(m>.02){ctx.setLineDash([8,8]);ctx.lineWidth=2.2;ctx.strokeStyle='rgba(255,255,255,.5)';ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(ex+tx/m*(50+170*m),ey+ty/m*(50+170*m));ctx.stroke()}
+  }else{
+    const ex=cb.x+dx*tw,ey=cb.y+dy*tw; ctx.beginPath();ctx.moveTo(cb.x,cb.y);ctx.lineTo(ex,ey);ctx.stroke();
+    const rdx=wax==='x'?-dx:dx,rdy=wax==='y'?-dy:dy;
+    ctx.setLineDash([8,8]);ctx.strokeStyle='rgba(255,255,255,.45)';ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(ex+rdx*240,ey+rdy*240);ctx.stroke();
+    ctx.setLineDash([]);ctx.beginPath();ctx.arc(ex,ey,R,0,TAU);ctx.strokeStyle='rgba(255,255,255,.6)';ctx.stroke();
+  }
+  ctx.restore();
+}
+/* 【優化3：外掛模式】以真實物理即時模擬未來路徑（含力度/旋球/碰撞/庫邊/旋球曲線），長度更長。
+   做法：快照全部球 → 套用目前力度/旋球/瞄準當作初速 → 用現成 stepPhysics() 步進模擬 → 還原快照。
+   不改任何物理函式，模擬期間暫時關音效、G.shot 設 null，避免預覽觸發音效與判分。快取：瞄準/力度/旋球/球位不變時直接重用上次結果。 */
+let pluginCache={key:'',paths:null,pocketed:null};
+function simulatePluginPaths(){
+  const cb=balls[0];
+  const key=[G.aim.toFixed(6),G.power,G.spin.a,G.spin.b,cb.x.toFixed(1),cb.y.toFixed(1),balls.map(b=>b.state==='table'?b.x.toFixed(0)+','+b.y.toFixed(0):'-').join('|')].join(';');
+  if(pluginCache.key===key&&pluginCache.paths) return pluginCache;
+  const snap=balls.map(b=>({x:b.x,y:b.y,vx:b.vx,vy:b.vy,wx:b.wx,wy:b.wy,wz:b.wz,state:b.state,sink:b.sink}));
+  const oldShot=G.shot; G.shot={firstContact:null,pocketed:[],pocketOf:{},bankBalls:new Set(),railAfter:false,railBalls:new Set(),isBreak:G.breakShot};
+  const oldSfxOn=Sfx.on; Sfx.on=false;
+  const v0=P.Vmax*G.power/100, a=G.spin.a, bb=G.spin.b;
+  const ang=G.aim-P.squirt*a, dx=Math.cos(ang), dy=Math.sin(ang);
+  cb.vx=v0*dx; cb.vy=v0*dy;
+  const k=2.5*v0*bb/R; cb.wx=k*dy; cb.wy=-k*dx; cb.wz=-2.5*v0*a/R;
+  const paths=new Map();
+  balls.forEach(b=>{if(b.state==='table') paths.set(b.id,[{x:b.x,y:b.y}])});
+  const pocketed=[];
+  const DT=P.dt, MAX=2400; // 5秒：2400 × 1/480，與真實物理同一步長
+  for(let i=0;i<MAX;i++){
+    stepPhysics(DT);
+    for(const b of balls){ if(b.state==='sinking'){ if(G.mode!=='peak'||G.breakShot||b.id===0||G.shot.bankBalls.has(b.id)) pocketed.push({id:b.id,x:b.sink?b.sink.px:b.x,y:b.sink?b.sink.py:b.y}); b.state='pocketed'; } }
+    let any=false;
+    for(const b of balls){
+      if(b.state!=='table') continue;
+      if(b.vx!==0||b.vy!==0||Math.abs(b.wx)+Math.abs(b.wy)>1e-6) any=true;
+      const arr=paths.get(b.id); if(!arr) continue;
+      const last=arr[arr.length-1];
+      if(Math.hypot(b.x-last.x,b.y-last.y)>10) arr.push({x:b.x,y:b.y});
+    }
+    if(!any) break;
+  }
+  balls.forEach((b,i)=>{const s=snap[i]; b.x=s.x;b.y=s.y;b.vx=s.vx;b.vy=s.vy;b.wx=s.wx;b.wy=s.wy;b.wz=s.wz;b.state=s.state;b.sink=s.sink;});
+  G.shot=oldShot; Sfx.on=oldSfxOn;
+  pluginCache={key,paths,pocketed};
+  return pluginCache;
+}
+function drawPluginGuide(){
+  const res=simulatePluginPaths();
+  ctx.save(); ctx.lineCap='round'; ctx.lineJoin='round';
+  const order=[...res.paths.entries()].sort((a,b)=> a[0]===0?1 : b[0]===0?-1 : 0);
+  for(const [id,pts] of order){
+    if(pts.length<2) continue;
+    const isCue=id===0;
+    ctx.beginPath(); ctx.moveTo(pts[0].x,pts[0].y);
+    for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i].x,pts[i].y);
+    if(isCue){ ctx.strokeStyle='rgba(255,255,255,.95)'; ctx.lineWidth=3.6; ctx.shadowColor='rgba(255,255,255,.8)'; ctx.shadowBlur=8; }
+    else { const c=colorOf(id); ctx.strokeStyle='rgba('+c[0]+','+c[1]+','+c[2]+',.95)'; ctx.lineWidth=3; ctx.shadowColor='rgba(0,0,0,.6)'; ctx.shadowBlur=4; }
+    ctx.stroke(); ctx.shadowBlur=0;
+    const end=pts[pts.length-1];
+    ctx.fillStyle=isCue?'#fff':rgbStr(colorOf(id));
+    ctx.beginPath(); ctx.arc(end.x,end.y,isCue?7:6,0,TAU); ctx.fill();
+    ctx.strokeStyle='rgba(0,0,0,.5)'; ctx.lineWidth=1.5; ctx.stroke();
+  }
+  for(const p of res.pocketed){
+    ctx.beginPath(); ctx.arc(p.x,p.y,16,0,TAU); ctx.strokeStyle='#ffd54a'; ctx.lineWidth=3; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(p.x-8,p.y-8); ctx.lineTo(p.x+8,p.y+8); ctx.moveTo(p.x+8,p.y-8); ctx.lineTo(p.x-8,p.y+8); ctx.strokeStyle='#ffd54a'; ctx.lineWidth=3; ctx.stroke();
+  }
+  ctx.restore();
+}
+function draw(){
+  ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(tableLayer,0,0);
+  ctx.setTransform(sc,0,0,sc,ox,oy);
+  const cb=balls[0];
+  // 開球區 / 自由球提示
+  if(G.state==='aim'&&G.turn===0&&G.ballInHand&&cb.state==='table'){
+    if(G.breakShot){ctx.fillStyle='rgba(255,255,255,.07)';ctx.fillRect(0,0,L*.25,W)}
+    const pulse=.55+.45*Math.sin(G.time*5);
+    ctx.save();ctx.setLineDash([9,7]);ctx.lineWidth=3;ctx.strokeStyle=`rgba(255,226,110,${pulse})`;ctx.beginPath();ctx.arc(cb.x,cb.y,R*1.9,0,TAU);ctx.stroke();ctx.restore();
+  }
+  if(G.mode==='peak'&&((G.turn===1&&G.peak.skill===1)||(G.turn===0&&G.peak.aiSkill===1))){
+    const showBlocked=G.turn===1?G.peak.blocked:G.peak.blockedMe;
+    if(showBlocked.length){
+      ctx.save(); ctx.strokeStyle='#ff3b30'; ctx.lineWidth=4;
+      for(const pi of showBlocked){ const pk=POCKETS[pi]; if(!pk) continue; ctx.beginPath(); ctx.moveTo(pk.x-18,pk.y-18); ctx.lineTo(pk.x+18,pk.y+18); ctx.moveTo(pk.x+18,pk.y-18); ctx.lineTo(pk.x-18,pk.y+18); ctx.stroke(); }
+      ctx.restore();
+    }
+  }
+  for(const b of balls){
+    if(b.state==='table') drawBall(b,1,1);
+    else if(b.state==='sinking'){const k=clamp(b.sink.t/.32,0,1),e=k*k;b.x=lerp(b.sink.x0,b.sink.px,e);b.y=lerp(b.sink.y0,b.sink.py,e);drawBall(b,1-.4*k,1-.85*k*k)}
+  }
+  // 瞄準線與球桿
+  if((G.state==='aim'||G.state==='strike')&&cb.state==='table'&&!G.over){
+    let ang=G.aim,pull,lat=G.spin.a*R,power=G.power/100;
+    if(G.state==='strike'){const st=G.strike;ang=st.angle;lat=st.spin.a*R;const k=clamp(st.t/st.dur,0,1);pull=lerp(st.pull0,-2,k*k*k)}
+    else pull=cuePull(power);
+    if(G.state==='aim'&&G.turn===0&&!G.modal){ if(G.plugin) drawPluginGuide(); else drawGuide(cb,ang-P.squirt*G.spin.a); }
+    drawCue(cb,ang,R+4+pull,lat);
+  }
+}
+
+/* ---------------------------------------------------------------
+   十、介面
+   --------------------------------------------------------------- */
+let toastT=0;
+function toast(msg,dur,bad){const t=$('toast');t.textContent=msg;t.className='show'+(bad?' bad':'');clearTimeout(toastT);toastT=setTimeout(()=>t.className='',dur||2200)}
+const canAct=()=>G.state==='aim'&&G.turn===0&&!G.over&&!G.modal;
+function showModal(id){$(id).classList.add('show');G.modal++}
+function hideModal(id){if($(id).classList.contains('show')){$(id).classList.remove('show');G.modal=Math.max(0,G.modal-1)}}
+function miniBall(id){const s=document.createElement('span');s.className='mini'+(id>8?' stripe':'');s.style.setProperty('--c',rgbStr(colorOf(id)));return s}
+function updateHUD(){
+  [0,1].forEach(i=>{
+    const p=G.players[i],el=$('card'+i); let h=`<b>${p.name}</b>`;
+    if(p.group){const rem=remaining(p.group);h+=`<i class="chip">${rem===0?'打黑8':(p.group==='solid'?'實心':'條紋')}</i><span>×${rem}</span>`}else h+=`<i class="chip">未分組</i>`;
+    el.innerHTML=h; el.classList.toggle('active',G.turn===i&&!G.over&&G.state!=='menu');
+    const tray=$('tray'+i); tray.innerHTML='';
+    if(p.group){balls.filter(b=>b.state==='pocketed'&&groupOf(b.id)===p.group).forEach(b=>tray.appendChild(miniBall(b.id)))}
+    tray.style.visibility=tray.children.length?'visible':'hidden';
+  });
+  let s='';
+  if(G.over) s='比賽結束';
+  else if(G.state==='aim'&&G.turn===0) s=G.ballInHand?(G.breakShot?'開球：可拖曳白球（限開球區）':'自由球：拖曳白球擺放位置'):'瞄準：拖曳畫面旋轉球桿';
+  else if(G.state==='aim'&&G.turn===1) s='AI 思考中…';
+  else if(G.state==='strike') s='出桿！';
+  else if(G.state==='moving') s='球滾動中…';
+  $('status').textContent=s;
+  $('hud').classList.toggle('lock',!canAct());
+  updateAimTxt();
+}
+function updateAimTxt(){const d=((G.aim*180/Math.PI)%360+360)%360;$('aimTxt').textContent='瞄準 '+d.toFixed(3)+'°'}
+function updatePowerUI(){
+  const p=G.power,f=(p-1)/99;
+  $('pFill').style.height=(f*100)+'%'; $('pThumb').style.bottom=(f*100)+'%'; $('pLabel').textContent=p+'%';
+}
+function setPower(p){G.power=clamp(Math.round(p),1,100);updatePowerUI()}
+
+/* 旋球圖示（右上角）與旋球視窗共用的繪製函式：球面上紅點 = 擊球點 */
+function drawSpinBall(cv,a,b,detail){
+  const c=cv.getContext('2d'),s=cv.width; if(!s) return; c.clearRect(0,0,s,s);
+  const r=s/2-2,cx=s/2,cy=s/2;
+  const g=c.createRadialGradient(cx-r*.3,cy-r*.35,r*.1,cx,cy,r); g.addColorStop(0,'#ffffff');g.addColorStop(.7,'#e4e8ec');g.addColorStop(1,'#a9b2bb');
+  c.fillStyle=g;c.beginPath();c.arc(cx,cy,r,0,TAU);c.fill();
+  if(detail){
+    c.strokeStyle='rgba(0,0,0,.28)';c.lineWidth=Math.max(1,s/120);
+    c.beginPath();c.moveTo(cx-r,cy);c.lineTo(cx+r,cy);c.moveTo(cx,cy-r);c.lineTo(cx,cy+r);c.stroke();
+    c.setLineDash([s/40,s/50]);c.strokeStyle='rgba(200,40,40,.7)';c.lineWidth=Math.max(1.5,s/80);c.beginPath();c.arc(cx,cy,r*P.maxOff,0,TAU);c.stroke();c.setLineDash([]);
+  }
+  const px=cx+a*r,py=cy-b*r,dr=Math.max(3,s*(detail?.045:.1));
+  c.fillStyle='#e0242a';c.strokeStyle='#fff';c.lineWidth=Math.max(1.5,s/70);
+  c.beginPath();c.arc(px,py,dr,0,TAU);c.fill();c.stroke();
+}
+function drawSpinIcon(){const cv=$('spinIcon');drawSpinBall(cv,G.spin.a,G.spin.b,false)}
+function sizeSpinIcon(){const cv=$('spinIcon'),r=cv.getBoundingClientRect();cv.width=Math.max(8,Math.round(r.width*dpr));cv.height=cv.width;drawSpinIcon()}
+function updateSpinVal(){
+  const v0=P.Vmax*G.power/100,a=G.spin.a,b=G.spin.b;
+  const wt=2.5*v0*b/R,ws=-2.5*v0*a/R;
+  $('spinVal').innerHTML=`側旋 a = <code>${a>=0?'+':''}${a.toFixed(2)}R</code>（${a>0.005?'右':a<-0.005?'左':'無'}）<br>上下旋 b = <code>${b>=0?'+':''}${b.toFixed(2)}R</code>（${b>0.005?'上旋':b<-0.005?'下旋':'無'}）<br>`+
+    `${G.power}% 力度：ω上下 ≈ <code>${wt.toFixed(0)}</code> rad/s，ω側 ≈ <code>${Math.abs(ws).toFixed(0)}</code> rad/s`;
+  drawSpinBall($('spinCv'),G.spin.a,G.spin.b,true); drawSpinIcon();
+}
+function setSpin(a,b){
+  let l=Math.hypot(a,b); if(l>P.maxOff){a*=P.maxOff/l;b*=P.maxOff/l}
+  G.spin.a=Math.round(a*100)/100;G.spin.b=Math.round(b*100)/100;updateSpinVal();
+}
+
+/* 玩法說明內容（所有數值皆取自上方 P 常數，公開透明） */
+function buildHelp(){
+  const mps=v=>(v*1.27/1000).toFixed(2);
+  $('helpBody').innerHTML=`
+  <h3>🎯 遊戲目標</h3>
+  <p>你（對 AI）輪流擊球。開球後取得「實心 (1–7)」或「條紋 (9–15)」其中一組，先把自己的 7 顆球全部打進袋，再合法打進黑 8 即獲勝。</p>
+  <h3>🕹️ 操作方式</h3>
+  <ul>
+   <li><b>瞄準</b>：在球檯上拖曳手指，球桿會以白球為圓心旋轉（手指離白球越遠越精細）。畫面下方 <code>◀ ▶</code> 可每次微調 0.005°（長按連續）。</li>
+   <li><b>力度</b>：左側直立滑桿，1%～100%，數值即時顯示；<b>在左側力度欄任意位置上下滑動</b>即可調力度，<code>＋ / −</code> 每次 1%。球桿回拉距離會跟著力度變化。</li>
+   <li><b>旋球</b>：點右上角「白球圖示」，在白球上拖曳紅點選擇擊球點（上 / 下 / 左 / 右）。</li>
+   <li><b>擊球</b>：按右下「擊球」按鈕（電腦鍵盤可用 Enter / 空白鍵，方向鍵微調）。</li>
+   <li><b>自由球</b>：拖曳白球到想要的位置（開球時限開球區，即左側 1/4 線以內）。</li>
+   <li><b>2×</b>：球滾動時加速播放。</li>
+   <li><b>輔助線</b>：白線＝白球行進方向（已包含側旋造成的出桿偏轉）；黃線＝目標球預測方向；灰虛線＝白球擊中後的理想分離方向。輔助線<b>不包含</b>旋轉對碰撞後路徑的影響，這部分需要靠經驗判斷。<b>外掛模式</b>：按右側「外掛」按鈕開啟，即時以真實物理模擬預覽未來路徑（依目前力度 / 旋球，含碰撞、庫邊反彈與旋球曲線），長度更長，預測會進袋的球以金色 ✕ 標示。</li>
+  </ul>
+  <h3>📐 力度與旋球公式</h3>
+  <table>
+   <tr><th>項目</th><th>公式 / 數值</th></tr>
+   <tr><td>白球初速</td><td><code>v₀ = ${P.Vmax} u/s × 力度%</code>（100% ≈ ${mps(P.Vmax)} m/s；50% ≈ ${mps(P.Vmax/2)} m/s；1% ≈ ${(P.Vmax*0.01).toFixed(0)} u/s）</td></tr>
+   <tr><td>擊點範圍</td><td>偏離球心最多 <code>${P.maxOff}R</code>（約 ${(P.maxOff*28.575).toFixed(1)} mm），範圍內不會失誤 (miscue)</td></tr>
+   <tr><td>上 / 下旋</td><td><code>ω = 2.5·v₀·b / R</code>（b＝垂直偏移，b=+0.4 恰為純滾動；b&gt;0.4 是強跟進，b&lt;0 是縮桿 / 拉桿）</td></tr>
+   <tr><td>側旋</td><td><code>ωz = −2.5·v₀·a / R</code>（a＝水平偏移，右旋為逆時針）</td></tr>
+   <tr><td>出桿偏轉 squirt</td><td>白球方向 −= <code>${P.squirt}·a</code> rad（a=0.6 時約 ${(P.squirt*.6*180/Math.PI).toFixed(1)}°，偏向側旋的反方向）</td></tr>
+  </table>
+  <h3>🌀 旋轉如何影響球</h3>
+  <ul>
+   <li><b>上旋（跟進）</b>：擊中目標球後白球繼續向前滾；<b>下旋（縮桿）</b>：白球擊中後倒退；中心擊球則先滑動再轉為純滾動。</li>
+   <li><b>側旋</b>：碰庫邊時，庫邊摩擦與側旋互相作用，改變反彈角（順旋使反彈角變小 / 逆旋使反彈角變大），側旋同時被消耗；與球碰撞時也會因球面摩擦傳遞少量側旋並產生輕微「帶球」偏移。</li>
+   <li>球在桌布上的接觸點若有相對滑動，會受滑動摩擦力 <code>μs·m·g</code>，直到變成純滾動；之後只剩滾動阻力。</li>
+  </ul>
+  <h3>⚙️ 物理參數（完全公開）</h3>
+  <table>
+   <tr><th>參數</th><th>數值</th></tr>
+   <tr><td>單位換算</td><td>1u = 1.27 mm；球半徑 R = ${R}u（直徑 57.15 mm）；檯面 ${L}×${W}u（254×127 cm）</td></tr>
+   <tr><td>重力 g</td><td>${P.g} u/s²（9.81 m/s²）</td></tr>
+   <tr><td>桌布滑動摩擦 μs</td><td>${P.muS}</td></tr>
+   <tr><td>滾動阻力減速度</td><td>${P.rollDecel} u/s²</td></tr>
+   <tr><td>側旋自然衰減</td><td>${P.spinDecay} rad/s²</td></tr>
+   <tr><td>球與球 恢復係數 / 摩擦</td><td>e = ${P.eBall}；μ = ${P.muBall}（衝量法，法向彈性 + 切向庫侖摩擦）</td></tr>
+   <tr><td>庫邊 恢復係數</td><td>e = clamp(${(P.eCushMax+0.02).toFixed(2)} − ${P.eCushSlope}·|v⊥|, ${P.eCushMin}, ${P.eCushMax})（越快越「吃」速度）</td></tr>
+   <tr><td>庫邊摩擦</td><td>μ = ${P.muCush}</td></tr>
+   <tr><td>轉動慣量</td><td>I = 2/5·m·R²（實心球）</td></tr>
+   <tr><td>積分</td><td>固定步長 1/480 秒；使用<b>連續碰撞偵測 (CCD)</b>，在一步內依「碰撞時間」排序逐一精確解算，不會穿透</td></tr>
+   <tr><td>球袋</td><td>角袋口 ≈ ${Math.round(Math.hypot(GC,GC)*1.27/10)} cm、中袋口 ≈ ${Math.round(2*GS*1.27/10)} cm；球心進入袋判定圓才算落袋，袋口尖端會彈開球</td></tr>
+  </table>
+  <h3>📜 規則</h3>
+  <ul>
+   <li><b>開球</b>：白球放在開球區內擊出。開球後檯面為「開放」；若開球有球落袋可繼續擊球（需有球落袋或至少 4 顆球觸庫，否則犯規）。開球打進黑 8 會放回置球點。</li>
+   <li><b>球組分配</b>：開球後第一次合法打進實心或條紋球，即決定你的球組（對手為另一組）。不需叫袋，任何球袋皆可。</li>
+   <li><b>繼續擊球</b>：合法擊球且打進自己球組的球即可續打；否則換人。打進對手的球不會放回，但你的回合結束。</li>
+   <li><b>合法擊球</b>：白球必須先碰到自己球組的球（打完自己的球後須先碰黑 8；開放檯面不可先碰黑 8），且擊球後必須有球落袋或有球碰庫邊。</li>
+   <li><b>犯規</b>：白球落袋、未擊中任何球、先碰錯球、無球觸庫。犯規後對手獲得<b>自由球</b>（白球可放在檯面任何位置）。</li>
+   <li><b>黑 8</b>：自己的 7 顆球全部進袋後才能打黑 8。合法打進黑 8 → <b>獲勝</b>；過早打進黑 8、打黑 8 同時白球落袋或犯規 → <b>落敗</b>。</li>
+  </ul>
+  <h3>🏆 玩法 / 巔招</h3>
+  <ul>
+   <li><b>正常玩法</b>：直接打進即算進球。</li>
+   <li><b>巔峰玩法</b>：須翻袋才算進球。開球除外。目標球在首次接觸後須先碰庫邊，再進袋才算；直接進袋會放回檯面、不算進球。</li>
+   <li><b>巔招 1</b>：擁有者的對手每 2 回合隨機封禁 3 個袋口，封禁袋口以紅色 ✕ 標示，進了也不算。雙方各選 1 個巔招。</li>
+   <li><b>巔招 2</b>：擁有者每 3 回合可隨意擺白球。</li>
+   <li><b>巔招 3</b>：擁有者的對手本局外掛限 2 次，且打 8 號球時不能使用外掛。</li>
+   <li><b>巔招 4</b>：擁有者回合才有左右中間 2 個新袋口；對手回合變回正常檯（6 個袋口）。若對手也選巔招 4，對手回合也有新袋口。</li>
+   <li><b>巔招 5</b>：擁有者的對手本局白球摩擦力降至 1/10。</li>
+  </ul>
+  <h3>🤖 AI 說明</h3>
+  <p>AI 會列舉每顆合法目標球與 6 個球袋的組合，計算「鬼球」擊球點與切角（超過約 72° 不考慮），排除被其他球或袋口尖端擋住的路線，依距離與切角評分選最佳球路；力度由目標球到袋口的滾動距離加上白球行進距離反推。若無進球路線則改打防守球。AI 擁有輕微的人為誤差，可在主選單選擇難度（簡單 ±2.2°／普通 ±0.8°／困難 ±0.25°）。</p>`;
+}
+
+/* ---------------------------------------------------------------
+   十一、輸入處理
+   --------------------------------------------------------------- */
+function toWorld(e){
+  const r=canvas.getBoundingClientRect();
+  return{x:((e.clientX-r.left)*(pxW/r.width)-ox)/sc,y:((e.clientY-r.top)*(pxH/r.height)-oy)/sc};
+}
+function moveCue(x,y){
+  const cb=balls[0],xr=G.breakShot?L*.25:L-R-1; x=clamp(x,R+1,xr); y=clamp(y,R+1,W-R-1);
+  if(validCuePos(x,y)){cb.x=x;cb.y=y} else if(validCuePos(x,cb.y)) cb.x=x; else if(validCuePos(cb.x,y)) cb.y=y;
+}
+let drag=null;
+canvas.addEventListener('pointerdown',e=>{
+  Sfx.init(); if(!canAct()) return; e.preventDefault();
+  const p=toWorld(e),cb=balls[0];
+  if(G.ballInHand&&Math.hypot(p.x-cb.x,p.y-cb.y)<R*3.4){drag={type:'cue',dx:cb.x-p.x,dy:cb.y-p.y}}
+  else{const d=Math.hypot(p.x-cb.x,p.y-cb.y);drag={type:'aim',a0:Math.atan2(p.y-cb.y,p.x-cb.x),base:G.aim,gain:clamp(d/320,.2,1)}}
+  try{canvas.setPointerCapture(e.pointerId)}catch(_){}
+});
+canvas.addEventListener('pointermove',e=>{
+  if(!drag||!canAct()) return; e.preventDefault(); const p=toWorld(e),cb=balls[0];
+  if(drag.type==='cue') moveCue(p.x+drag.dx,p.y+drag.dy);
+  else{G.aim=drag.base+normAng(Math.atan2(p.y-cb.y,p.x-cb.x)-drag.a0)*drag.gain;updateAimTxt()}
+});
+const endDrag=()=>{drag=null};
+canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);
+
+function doShoot(){ if(!canAct()) return; startStrike(G.aim,G.power/100,G.spin) }
+$('shootBtn').addEventListener('click',()=>{Sfx.init();doShoot()});
+function holdBtn(el,fn){
+  let iv=null,to=null; const stop=()=>{clearTimeout(to);clearInterval(iv)};
+  el.addEventListener('pointerdown',e=>{e.preventDefault();Sfx.init();fn();to=setTimeout(()=>{iv=setInterval(fn,70)},350)});
+  ['pointerup','pointerleave','pointercancel'].forEach(ev=>el.addEventListener(ev,stop));
+}
+holdBtn($('aimL'),()=>{if(canAct()){G.aim-=Math.PI/36000;updateAimTxt()}});
+holdBtn($('aimR'),()=>{if(canAct()){G.aim+=Math.PI/36000;updateAimTxt()}});
+holdBtn($('pPlus'),()=>{if(canAct())setPower(G.power+1)});
+holdBtn($('pMinus'),()=>{if(canAct())setPower(G.power-1)});
+(function(){ // 力度滑桿【優化2：整個左側力度欄都可上下滑動，不只軌道本體】
+  const tr=$('pTrack'), col=$('powerCol'); let on=false;
+  const set=e=>{const r=tr.getBoundingClientRect();setPower(1+(1-(e.clientY-r.top)/r.height)*99)};
+  col.addEventListener('pointerdown',e=>{if(!canAct())return; if(e.target.closest&&e.target.closest('button'))return; e.preventDefault();on=true;col.setPointerCapture(e.pointerId);set(e)});
+  col.addEventListener('pointermove',e=>{if(on)set(e)});
+  col.addEventListener('pointerup',()=>on=false);col.addEventListener('pointercancel',()=>on=false);
+})();
+(function(){ // 旋球視窗
+  const cv=$('spinCv'); let on=false;
+  const set=e=>{const r=cv.getBoundingClientRect(),rad=r.width/2;setSpin((e.clientX-r.left-rad)/rad,-(e.clientY-r.top-rad)/rad)};
+  cv.addEventListener('pointerdown',e=>{e.preventDefault();on=true;cv.setPointerCapture(e.pointerId);set(e)});
+  cv.addEventListener('pointermove',e=>{if(on)set(e)});
+  cv.addEventListener('pointerup',()=>on=false);cv.addEventListener('pointercancel',()=>on=false);
+  $('spinBtn').addEventListener('click',()=>{
+    if(!canAct()) return; Sfx.init(); Sfx.ui(); showModal('spinModal');
+    const r=cv.getBoundingClientRect(); cv.width=Math.round(r.width*dpr);cv.height=cv.width; updateSpinVal();
+  });
+  $('spinOk').addEventListener('click',()=>{hideModal('spinModal');Sfx.ui();updateHUD()});
+  document.querySelectorAll('.presets button').forEach(b=>b.addEventListener('click',()=>{const [a,c]=b.dataset.p.split(',').map(Number);setSpin(a,c);Sfx.ui()}));
+})();
+$('ffBtn').addEventListener('click',()=>{G.fast=!G.fast;$('ffBtn').classList.toggle('on',G.fast);Sfx.ui()});
+$('pluginBtn').addEventListener('click',()=>{
+  const oppSkill3=G.turn===0?G.peak.aiSkill===3:G.peak.skill===3;
+  if(G.mode==='peak'&&oppSkill3){
+    if(G.turn===1&&G.peak.enemyPluginUsed>=2){ Sfx.ui(); toast('巔招：敵方本局外掛已用完（2次）',2600,true); return; }
+    if(G.turn===0&&G.peak.myPluginUsed>=2){ Sfx.ui(); toast('AI 巔招：你的外掛已用完（2次）',2600,true); return; }
+    const me=G.players[G.turn]; if(me.group&&remaining(me.group)===0){ Sfx.ui(); toast('巔招：打 8 號球時不能使用外掛',2600,true); return; }
+  }
+  G.plugin=!G.plugin;
+  $('pluginBtn').classList.toggle('on',G.plugin);Sfx.ui();toast(G.plugin?'外掛模式：已開啟，輔助線即時預覽未來路徑（依力度 / 旋球）':'外掛模式：已關閉')});
+$('rightCol').addEventListener('pointerdown',e=>{if(e.target.closest&&e.target.closest('button'))return;e.preventDefault();}); /* 修復：右欄空白處滑動只吞掉，不影響瞄準 */
+$('btnSnd').addEventListener('click',()=>{Sfx.init();Sfx.on=!Sfx.on;$('btnSnd').classList.toggle('off',!Sfx.on);$('btnSnd').textContent=Sfx.on?'♪':'✕';Sfx.ui()});
+$('btnMenu').addEventListener('click',()=>{Sfx.ui();showModal('pauseModal')});
+$('pResume').addEventListener('click',()=>hideModal('pauseModal'));
+$('pHelp').addEventListener('click',()=>showModal('help'));
+$('pFull').addEventListener('click',toggleFullscreen);
+$('pRestart').addEventListener('click',()=>{hideModal('pauseModal');newGame();toast('新的一局開始！輪到你開球')});
+function toMenu(){['pauseModal','resultModal','spinModal','help','modeModal','peakModal'].forEach(hideModal);G.modal=0;$('hud').classList.remove('on');$('menu').classList.remove('hide');G.mode='normal';G.peak.skill=0;G.peak.aiSkill=0;G.state='menu';newGame();G.state='menu'}
+$('pMenu').addEventListener('click',toMenu);
+$('resMenu').addEventListener('click',toMenu);
+$('resAgain').addEventListener('click',()=>{hideModal('resultModal');newGame();toast('新的一局開始！輪到你開球')});
+$('btnHelp').addEventListener('click',()=>{Sfx.init();Sfx.ui();showModal('help')});
+$('helpClose').addEventListener('click',()=>hideModal('help'));
+document.querySelectorAll('#diffSeg button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('#diffSeg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');G.difficulty=+b.dataset.d;Sfx.init();Sfx.ui()}));
+window.addEventListener('keydown',e=>{
+  if(!canAct()) return;
+  if(e.key==='ArrowLeft'){G.aim-=(e.shiftKey?1:0.005)*Math.PI/180;updateAimTxt()}
+  else if(e.key==='ArrowRight'){G.aim+=(e.shiftKey?1:0.005)*Math.PI/180;updateAimTxt()}
+  else if(e.key==='ArrowUp') setPower(G.power+1); else if(e.key==='ArrowDown') setPower(G.power-1);
+  else if(e.key==='Enter'||e.key===' '){e.preventDefault();doShoot()}
+});
+
+/* 全螢幕 */
+function requestFS(){
+  const el=document.documentElement,f=el.requestFullscreen||el.webkitRequestFullscreen||el.msRequestFullscreen;
+  if(f){try{const r=f.call(el,{navigationUI:'hide'});if(r&&r.catch)r.catch(()=>{});
+    if(r&&r.then)r.then(()=>{try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})}catch(_){}}).catch(()=>{})}catch(_){}}
+}
+function toggleFullscreen(){
+  if(document.fullscreenElement||document.webkitFullscreenElement){(document.exitFullscreen||document.webkitExitFullscreen).call(document)}
+  else requestFS();
+}
+const PEAK_SKILLS=[
+  {id:1,t:'巔招 1：敵方每 2 回合隨機封禁 3 個袋口'},
+  {id:2,t:'巔招 2：我方每 3 回合可隨意擺白球'},
+  {id:3,t:'巔招 3：敵方本局外掛限 2 次，且打 8 號球時不能用'},
+  {id:4,t:'巔招 4：我方本局檯面左右中間各加開 1 個袋口（只限我方）'},
+  {id:5,t:'巔招 5：敵方本局白球摩擦力降至 1/10'}
+];
+function startGame(){
+  Sfx.init(); Sfx.ui(); requestFS();
+  $('menu').classList.add('hide'); $('hud').classList.add('on');
+  newGame(); layout(); toast(G.mode==='peak'?`巔峰玩法：須翻袋才算進球｜你：巔招${G.peak.skill}｜AI：巔招${G.peak.aiSkill}`:'輪到你開球：拖曳白球、瞄準，再按「擊球」',3000);
+}
+function showPeakChoices(){
+  const pool=[...PEAK_SKILLS], picks=[];
+  for(let k=0;k<3;k++) picks.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
+  const box=$('peakChoices'); box.innerHTML='';
+  picks.forEach(s=>{ const b=document.createElement('button'); b.className='bigbtn sm'; b.textContent=s.t; b.addEventListener('click',()=>{ G.peak.skill=s.id; const aiPool=[...PEAK_SKILLS], aiPicks=[]; for(let k=0;k<3;k++) aiPicks.push(aiPool.splice(Math.floor(Math.random()*aiPool.length),1)[0]); G.peak.aiSkill=aiPicks[Math.floor(Math.random()*aiPicks.length)].id; hideModal('peakModal'); startGame(); }); box.appendChild(b); });
+  showModal('peakModal');
+}
+$('btnStart').addEventListener('click',()=>{ Sfx.init(); Sfx.ui(); showModal('modeModal'); });
+$('modeNormal').addEventListener('click',()=>{ G.mode='normal'; G.peak.skill=0; G.peak.aiSkill=0; hideModal('modeModal'); startGame(); });
+$('modePeak').addEventListener('click',()=>{ G.mode='peak'; G.peak.skill=0; G.peak.aiSkill=0; hideModal('modeModal'); showPeakChoices(); });
+
+/* ---------------------------------------------------------------
+   十二、版面（固定 16:9、安全區域）與主迴圈
+   --------------------------------------------------------------- */
+function layout(){
+  const vp=$('viewport'),stage=$('stage');
+  const vh=(window.visualViewport?window.visualViewport.height:window.innerHeight);
+  vp.style.height=vh+'px'; vp.style.width=window.innerWidth+'px';
+  const cs=getComputedStyle(vp);
+  const aw=vp.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
+  const ah=vp.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
+  const w=Math.max(100,Math.min(aw,ah*16/9)),h=w*9/16;
+  stage.style.width=w+'px'; stage.style.height=h+'px';
+  document.documentElement.style.setProperty('--u',(w/100)+'px');
+  dpr=Math.min(window.devicePixelRatio||1,2.5);
+  pxW=Math.round(w*dpr); pxH=Math.round(h*dpr);
+  canvas.width=pxW; canvas.height=pxH;
+  sc=Math.min(.84*pxW/(L+2*RAIL),.80*pxH/(W+2*RAIL)); ox=(pxW-L*sc)/2; oy=(pxH-W*sc)/2;
+  SPR=clamp(Math.ceil(2*R*sc)+4,32,96); buildSphere(); balls.forEach(initSprite);
+  buildTable(); buildShadow(); sizeSpinIcon();
+}
+window.addEventListener('resize',layout);
+window.addEventListener('orientationchange',()=>setTimeout(layout,250));
+if(window.visualViewport) window.visualViewport.addEventListener('resize',layout);
+document.addEventListener('fullscreenchange',()=>setTimeout(layout,150));
+document.addEventListener('webkitfullscreenchange',()=>setTimeout(layout,150));
+['contextmenu','gesturestart','dblclick'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault()));
+document.addEventListener('touchmove',e=>{if(e.target.closest&&e.target.closest('.panel'))return;e.preventDefault()},{passive:false});
+
+let last=0,acc=0;
+function update(dt){
+  G.time+=dt;
+  for(const b of balls) if(b.state==='sinking'){b.sink.t+=dt;if(b.sink.t>=.32){b.state='pocketed';if(G.state!=='menu')updateHUD()}}
+  if(G.modal||G.state==='menu') return;
+  if(G.state==='aim'&&G.turn===1&&!G.over) updateAI(dt);
+  else if(G.state==='strike'){G.strike.t+=dt;if(G.strike.t>=G.strike.dur)launchCue()}
+  else if(G.state==='moving'){
+    const sdt=dt*(G.fast?2.2:1); acc+=sdt; let n=0;
+    while(acc>=P.dt&&n<64){stepPhysics(P.dt);acc-=P.dt;n++}
+    if(n>=64) acc=0;
+    for(const b of balls) if(b.state==='table') spinBall(b,sdt);
+    if(allStopped()){G.settle+=dt;if(G.settle>.5&&!balls.some(b=>b.state==='sinking')) finishShot()}else G.settle=0;
+  }
+}
+function frame(ts){
+  const dt=Math.min(.05,(ts-last)/1000||.016); last=ts;
+  update(dt); draw(); requestAnimationFrame(frame);
+}
+buildHelp(); layout(); newGame(); G.state='menu'; updatePowerUI(); updateHUD();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
