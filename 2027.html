@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>我有大膽想法 | 遊戲列表</title>
-<meta name="description" content="我有大膽想法 — 箭影試煉、塔防遊戲、倖存者、一起打飛機,四款網頁遊戲立即開玩。">
+<meta name="description" content="我有大膽想法 — 箭影試煉、塔防遊戲、倖存者、一起打飛機、極飛速車,五款網頁遊戲立即開玩。">
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
 <style>
   @property --angle { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
@@ -308,7 +308,7 @@
 
 <!-- ============ HERO ============ -->
 <header class="min-h-screen flex flex-col items-center justify-center text-center px-6 pt-16 pb-10">
-  <div class="badge reveal"><span class="pulse-dot"></span>GAME ARCADE · 4 款遊戲上線</div>
+  <div class="badge reveal"><span class="pulse-dot"></span>GAME ARCADE · 5 款遊戲上線</div>
 
   <h1 class="title mt-8 text-[clamp(3rem,10.5vw,9rem)] reveal" data-text="我有大膽想法" style="transition-delay:.15s">我有大膽想法</h1>
 
@@ -336,7 +336,7 @@
   <div class="text-center mb-16 reveal">
     <div class="eyebrow">SELECT YOUR GAME</div>
     <h2 class="text-4xl md:text-6xl font-black mt-4 tracking-wide">選擇你的<span class="title" data-text="戰場" style="font-size:1em">戰場</span></h2>
-    <p class="mt-5 text-indigo-200/70 max-w-xl mx-auto">四款風格迥異的網頁遊戲,免下載、點開即玩。移動滑鼠感受光影,點擊卡片立即出擊。</p>
+    <p class="mt-5 text-indigo-200/70 max-w-xl mx-auto">五款風格迥異的網頁遊戲,免下載、點開即玩。移動滑鼠感受光影,點擊卡片立即出擊。</p>
   </div>
 
   <div class="cards grid md:grid-cols-2 gap-8 lg:gap-12" id="cardGrid"></div>
@@ -345,7 +345,7 @@
 <!-- ============ STATS ============ -->
 <section class="max-w-5xl mx-auto px-6 pb-24">
   <div class="grid grid-cols-2 md:grid-cols-4 gap-4 reveal">
-    <div class="stat"><b data-count="4">0</b><span class="text-sm text-indigo-200/70 tracking-widest">精選遊戲</span></div>
+    <div class="stat"><b data-count="5">0</b><span class="text-sm text-indigo-200/70 tracking-widest">精選遊戲</span></div>
     <div class="stat"><b data-count="100" data-suffix="%">0</b><span class="text-sm text-indigo-200/70 tracking-widest">免費暢玩</span></div>
     <div class="stat"><b data-count="0">0</b><span class="text-sm text-indigo-200/70 tracking-widest">需要下載</span></div>
     <div class="stat"><b data-count="999" data-suffix="+">0</b><span class="text-sm text-indigo-200/70 tracking-widest">大膽想法</span></div>
@@ -394,6 +394,11 @@ const GAMES = [
     img:'https://i.ibb.co/W4vLBRSb/1944.jpg',
     desc:'經典空戰射擊重現!彈幕橫飛、道具強化、Boss 壓軸登場,一起升空開打。',
     tags:['射擊','空戰','街機'], a:'#fbbf24', b:'#ef4444' },
+  { id:'QQ', no:'05', name:'極飛速車', en:'HYPER RACER',
+    url:'https://hw2801hw.github.io/paradox/QQ',
+    img:'https://i.ibb.co/PvjKWDJ6/qr.jpg',
+    desc:'踩下油門、甩尾過彎、極限加速！在霓虹賽道上狂飆，挑戰最快圈速，成為速度之王。',
+    tags:['競速','賽車','甩尾'], a:'#8b5cf6', b:'#06b6d4' },
 ];
 
 /* ================= BUILD CARDS ================= */
@@ -448,7 +453,7 @@ for(let k=0;k<2;k++) GAMES.forEach(g=>{ mh+=`<span class="f">${g.name}</span><sp
 marq.innerHTML = mh+mh;
 
 /* typed subtitle */
-const phrases=['四款網頁遊戲,點開就能玩。','箭雨、塔防、怪潮、空戰,一次滿足。','敢想,就敢玩。','準備好了嗎?選擇你的戰場。'];
+const phrases=['五款網頁遊戲,點開就能玩。','箭雨、塔防、怪潮、空戰、極速,一次滿足。','敢想,就敢玩。','準備好了嗎?選擇你的戰場。'];
 const typed=document.getElementById('typed'); let pi=0,ci=0,del=false;
 (function tick(){
   const p=phrases[pi];
