@@ -11,7 +11,6 @@ const __dirname = path.dirname(__filename);
 // https://vite.dev/config/
 export default defineConfig({
   base: '/paradox/moba/',
-  plugins: [react()],
   plugins: [react(), tailwindcss(), viteSingleFile()],
   resolve: {
     alias: {
