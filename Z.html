@@ -1,0 +1,1605 @@
+<!DOCTYPE html>
+<!--
+==========================================================================
+ 雙晶奇兵 · PRISM DUO —— v1.1.3
+ 單一 HTML 檔 3D 即時對戰卡牌遊戲（直式 9:16，手機優先）
+
+ 【原創聲明】本作品遊戲名、卡牌、單位、建築、法術、符文、造型、UI、音效
+   全部為原創設計與程式化生成（Three.js 幾何體 + WebAudio），
+   不使用任何第三方遊戲的名稱、Logo、角色、素材或版面。
+ 【字體規則】所有字體不低於 16px（含小標、註解、提示、HUD 數字）。
+ 【安全區規則】以 CSS 變數 + env(safe-area-inset-*) + 100dvh 適配劉海與
+   底部系統導航列；HUD/手牌/主選單導航都用固定錨點並加 padding-bottom，
+   永不超出可視區、永不被系統導航列遮蓋。
+ 【版本策略】語意化版本 vMAJOR.MINOR.PATCH：
+   PATCH = 數值平衡/修錯；MINOR = 新卡牌/新系統；MAJOR = 規則或存檔不相容。
+   版本號集中於 JS 常數 VERSION，主選單與標題同步顯示。目前：v1.1.3
+ 模組：BOOT / CONFIG / CARDS / RUNES / AUDIO / 3D / FX / MATCH / AI / HUD /
+       MENU / DECK / CODEX / RULES
+==========================================================================
+-->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>雙晶奇兵 PRISM DUO v1.1.3</title>
+<style>
+/* 所有字體不低於 16px —— 本樣式表中 font-size 最小值即為 16px */
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);
+  --sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px);
+  --navpad:max(var(--sab),14px);
+  --c-me:#2f7bff;--c-foe:#ff4d5e;--c-gold:#ffc93c;--c-el:#12c7b2;--c-ink:#22304a;--c-cream:#fff7e3;
+}
+html{font-size:16px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#7fd0ff;color:var(--c-ink);
+  font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei","Heiti TC",system-ui,sans-serif;
+  user-select:none;-webkit-user-select:none;touch-action:none}
+button{font-family:inherit;color:var(--c-ink);cursor:pointer}
+#app{position:fixed;left:0;top:0;width:100vw;height:100vh;height:100dvh;display:flex;justify-content:center;background:linear-gradient(#7fd0ff,#c9f0ff)}
+#stage{position:relative;height:100%;width:min(100vw,calc(100vh*9/16));width:min(100vw,calc(100dvh*9/16));overflow:hidden;background:#9fe0ff}
+@media (max-aspect-ratio:9/16){#stage{width:100vw}}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;z-index:5}
+.hidden{display:none!important}
+.pass{pointer-events:none}.pass>*{pointer-events:auto}
+#bootmsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:20px;font-weight:800;line-height:1.6;z-index:40;background:#9fe0ff}
+
+/* ---------- 通用按鈕 ---------- */
+.btn{font-size:18px;font-weight:800;border:0;border-radius:16px;padding:11px 16px;background:#fff;box-shadow:0 5px 0 #d2bf8c;transition:transform .08s,box-shadow .08s}
+.btn:active{transform:translateY(4px);box-shadow:0 1px 0 #d2bf8c}
+.btn.pri{background:var(--c-me);color:#fff;box-shadow:0 5px 0 #1b4fb8}
+.btn.pri:active{box-shadow:0 1px 0 #1b4fb8}
+
+/* ---------- MENU ---------- */
+#scr-menu{padding:calc(var(--sat) + 12px) calc(var(--sar) + 14px) calc(var(--navpad) + 10px) calc(var(--sal) + 14px);pointer-events:none}
+#scr-menu>*{pointer-events:auto}
+.menu-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ver{font-size:16px;font-weight:900;background:#fff;padding:6px 12px;border-radius:999px;box-shadow:0 3px 0 rgba(34,48,74,.18)}
+.title-wrap{margin-top:4vh;text-align:center;animation:floaty 3.2s ease-in-out infinite;pointer-events:none!important}
+.logo-zh{font-size:clamp(46px,14vw,70px);font-weight:900;color:#fff;letter-spacing:4px;-webkit-text-stroke:3px var(--c-ink);paint-order:stroke fill;text-shadow:0 6px 0 var(--c-ink);line-height:1.1}
+.logo-en{display:inline-block;margin-top:10px;font-size:22px;font-weight:900;letter-spacing:8px;background:var(--c-ink);color:var(--c-gold);padding:4px 10px 4px 18px;border-radius:12px}
+.tagline{margin-top:10px;font-size:18px;font-weight:800;color:var(--c-ink);background:rgba(255,255,255,.85);display:inline-block;padding:4px 14px;border-radius:999px}
+.spacer{flex:1;pointer-events:none!important}
+.info-btns{display:flex;gap:10px;margin-bottom:10px}
+.info-btns .btn{flex:1}
+.menu-status{font-size:16px;font-weight:800;text-align:center;background:rgba(255,255,255,.9);border-radius:14px;padding:8px 10px;margin-bottom:12px;line-height:1.4}
+.menu-nav{display:grid;grid-template-columns:1fr 1.7fr 1fr;gap:10px;align-items:end}
+.nav-side{height:78px;border-radius:20px;background:#fff;font-size:18px;font-weight:900;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;border:0;box-shadow:0 6px 0 #c9b98a;transition:transform .08s,box-shadow .08s}
+.nav-side i{font-style:normal;font-size:26px;line-height:1.1}
+.nav-side:active{transform:translateY(5px);box-shadow:0 1px 0 #c9b98a}
+.btn-start{height:94px;border-radius:26px;border:0;background:linear-gradient(#ffdf6b,#ffb52e);font-size:28px;font-weight:900;color:#5a2d00;box-shadow:0 8px 0 #c97a00;animation:pulse 1.6s ease-in-out infinite;transition:transform .08s,box-shadow .08s}
+.btn-start:active{transform:translateY(7px);box-shadow:0 1px 0 #c97a00;animation:none}
+
+/* ---------- PANEL (牌組/符文/圖鑑/說明) ---------- */
+#scr-panel{background:rgba(255,247,227,.97);padding:calc(var(--sat) + 10px) calc(var(--sar) + 12px) calc(var(--navpad) + 8px) calc(var(--sal) + 12px);z-index:10}
+.p-head{display:flex;align-items:center;gap:10px}
+.p-head h2{margin:0;font-size:24px;font-weight:900;flex:1;text-align:center}
+#pInfo{font-size:18px;font-weight:900;min-width:64px;text-align:right}
+.p-tabs{display:flex;gap:8px;margin:10px 0 6px}
+.tab{flex:1;font-size:16px;font-weight:800;padding:9px 2px;border-radius:12px;border:0;background:#f0e2bd}
+.tab.on{background:var(--c-me);color:#fff}
+.p-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:8px 4px 12px}
+.p-foot{padding-top:8px;display:flex;flex-direction:column;gap:8px}
+.p-foot .row{display:flex;gap:8px}.p-foot .row .btn{flex:1}
+.detail{font-size:16px;line-height:1.45;background:#fff;border-radius:14px;padding:8px 10px;min-height:76px;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 8px}
+.t-troop{--tc:#2f7bff}.t-building{--tc:#ff8a3d}.t-spell{--tc:#9b4dff}
+/* ---------- 全息炫彩卡 HOLO ---------- */
+@keyframes holoFlow{0%{background-position:0 0,0 0,0 0,0 0,0 0,0% 50%}50%{background-position:0 0,0 0,0 0,0 0,0 0,100% 50%}100%{background-position:0 0,0 0,0 0,0 0,0 0,0% 50%}}
+@keyframes holoSheen{0%{transform:translateX(-170%) skewX(-14deg);opacity:0}12%{opacity:1}52%{transform:translateX(360%) skewX(-14deg);opacity:1}68%,100%{transform:translateX(360%) skewX(-14deg);opacity:0}}
+@keyframes holoTwinkle{0%,100%{opacity:.34}50%{opacity:.52}}
+.dcard,.card{position:relative;overflow:hidden;isolation:isolate;background:linear-gradient(160deg,#fff 0%,#fff7ff 28%,#eaffff 58%,#fffbe0 82%,#fff 100%);border-radius:14px;padding:8px 2px 4px;text-align:center;border:3px solid #fff;border-bottom:6px solid var(--tc);box-shadow:0 4px 0 rgba(34,48,74,.22),0 0 14px rgba(155,77,255,.22),0 0 26px rgba(0,207,255,.14);transition:transform .12s,border-color .12s,box-shadow .12s;--mx:50%;--my:18%}
+.dcard:active{transform:scale(.94)}
+.dcard.on{border-color:var(--c-me);background:linear-gradient(160deg,#e3efff,#f3e8ff 50%,#e0fbff);box-shadow:0 0 0 3px rgba(47,123,255,.35),0 4px 0 rgba(34,48,74,.22),0 0 22px rgba(47,123,255,.35),0 0 30px rgba(155,77,255,.22)}
+.dcard.on::before{opacity:.52}
+.dcard .tick{display:none;position:absolute;right:-5px;top:-8px;width:26px;height:26px;border-radius:13px;background:var(--c-me);color:#fff;font-size:16px;font-weight:900;align-items:center;justify-content:center;border:2px solid #fff;z-index:4;box-shadow:0 2px 0 rgba(0,0,0,.2)}
+.dcard.on .tick{display:flex}
+/* 底層：彩虹箔 + 跟隨手指/滑鼠的光澤 + 細閃粉，蓋在卡面底色上 */
+.dcard::before,.card::before,.cx::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;background:radial-gradient(120% 90% at var(--mx,50%) var(--my,18%),rgba(255,255,255,.95) 0%,rgba(255,255,255,.12) 28%,transparent 52%),radial-gradient(2px 2px at 18% 22%,#fff 0%,transparent 70%),radial-gradient(2px 2px at 78% 32%,#fff 0%,transparent 70%),radial-gradient(1.6px 1.6px at 38% 78%,#fff 0%,transparent 70%),radial-gradient(2px 2px at 68% 82%,#fff 0%,transparent 70%),linear-gradient(115deg,#ff00a8 0%,#ff9a00 16%,#ffee00 32%,#00e67a 48%,#00cfff 64%,#7a5cff 80%,#ff00a8 100%);background-size:100% 100%,100% 100%,100% 100%,100% 100%,100% 100%,320% 320%;background-position:0 0,0 0,0 0,0 0,0 0,0% 50%;opacity:.34;animation:holoFlow 5s ease-in-out infinite alternate,holoTwinkle 3.2s ease-in-out infinite}
+/* 上層：斜向流光掃過整張卡，screen 混合所以不會蓋掉文字與立繪 */
+.dcard::after,.card::after,.cx::after{content:"";position:absolute;top:-18%;bottom:-18%;left:0;width:52%;pointer-events:none;z-index:2;background:linear-gradient(105deg,transparent 0%,rgba(255,255,255,.08) 32%,rgba(255,255,255,.92) 48%,rgba(190,255,255,.85) 52%,rgba(255,255,255,.92) 56%,rgba(255,255,255,.08) 70%,transparent 100%);mix-blend-mode:screen;filter:blur(.4px);transform:translateX(-170%) skewX(-14deg);animation:holoSheen 3.8s ease-in-out infinite}
+.dcard>*:not(.cost):not(.tick),.card>*:not(.cost),.cx>*{position:relative;z-index:1}
+.cost{position:absolute;left:-5px;top:-8px;min-width:28px;height:28px;padding:0 4px;border-radius:14px;background:linear-gradient(135deg,#12c7b2,#2f7bff 30%,#9b4dff 58%,#ff4d5e 82%,#ffc93c);background-size:220% 220%;color:#fff;font-size:16px;font-weight:900;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 0 rgba(0,0,0,.2);z-index:3;animation:holoFlow 4s ease-in-out infinite alternate}
+.ic{width:100%;height:54px;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.ic img{height:56px;width:56px;object-fit:contain;-webkit-user-drag:none;filter:drop-shadow(0 3px 0 rgba(34,48,74,.12)) drop-shadow(0 0 10px rgba(0,207,255,.18))}
+.ic .em{font-size:30px;width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid rgba(255,255,255,.9);box-shadow:0 0 0 2px rgba(255,255,255,.6),0 0 12px rgba(155,77,255,.35)}
+.nm{font-size:16px;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;pointer-events:none;text-shadow:0 1px 0 rgba(255,255,255,.9)}
+.cx{position:relative;overflow:hidden;isolation:isolate;display:flex;gap:10px;background:linear-gradient(160deg,#fff,#fff7ff 35%,#eaffff 70%,#fffbe0);border-radius:16px;padding:10px;margin-bottom:10px;border-left:8px solid var(--tc);box-shadow:0 4px 0 rgba(34,48,74,.14),0 0 16px rgba(155,77,255,.16);--mx:50%;--my:18%}
+.cx .ic{width:64px;flex:none;height:64px}
+.cx h3{margin:0 0 2px;font-size:20px}
+.cx p{margin:2px 0;font-size:16px;line-height:1.4}
+.stats{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:4px}
+.stats span{font-size:16px;background:#f4ead0;border-radius:8px;padding:1px 7px;font-weight:700}
+.rules h3{font-size:20px;margin:14px 0 4px;color:var(--c-me)}
+.rules p,.rules li{font-size:16px;line-height:1.6;margin:4px 0}
+.rules ul{padding-left:22px;margin:4px 0}
+.rune{display:flex;gap:12px;align-items:center;background:#fff;border-radius:18px;padding:14px;margin-bottom:10px;border:3px solid #ecdcb2;font-size:16px;line-height:1.4;transition:transform .1s}
+.rune:active{transform:scale(.97)}
+.rune.on{border-color:var(--c-gold);background:#fff3c4;box-shadow:0 0 0 3px rgba(255,201,60,.4)}
+.rune .em{font-size:34px}.rune b{font-size:20px;display:block}
+.rune .ck{margin-left:auto;font-size:24px;font-weight:900;color:#c9b98a}.rune.on .ck{color:#e08a00}
+
+@media (prefers-reduced-motion:reduce){.dcard::before,.card::before,.cx::before,.dcard::after,.card::after,.cx::after,.cost,#ghost::before{animation:none}}
+
+/* ---------- MATCH HUD ---------- */
+#hudTop{padding:calc(var(--sat) + 6px) calc(var(--sar) + 8px) 6px calc(var(--sal) + 8px);display:flex;flex-direction:column;gap:4px}
+.hrow{display:flex;align-items:center;gap:6px}
+.tw{flex:1;min-width:0;display:flex;align-items:center;gap:7px;background:rgba(255,255,255,.93);border-radius:14px;padding:3px 8px;font-size:16px;font-weight:900;white-space:nowrap;overflow:hidden;border-left:7px solid var(--c-foe)}
+.tw.me{border-left-color:var(--c-me)}
+.tw .dead{opacity:.35;text-decoration:line-through}
+#timer{font-size:22px;font-weight:900;background:var(--c-ink);color:#fff;border-radius:14px;padding:1px 10px;min-width:78px;text-align:center;transition:background .3s}
+#timer.fast{background:#ff8a3d}#timer.ot{background:var(--c-foe)}
+.rchips{display:flex;gap:2px;font-size:18px;background:rgba(255,255,255,.93);border-radius:14px;padding:2px 6px}
+#btnQuit{font-size:16px;font-weight:900;border:0;border-radius:14px;background:#fff;padding:5px 10px}
+#banner{position:absolute;left:0;right:0;top:32%;text-align:center;font-size:30px;font-weight:900;color:#fff;-webkit-text-stroke:2px var(--c-ink);paint-order:stroke fill;text-shadow:0 4px 0 var(--c-ink);opacity:0;pointer-events:none!important}
+#banner.show{animation:bannerPop 1.9s ease-out}
+#unitChip{position:absolute;left:50%;top:calc(var(--sat) + 88px);transform:translateX(-50%);font-size:16px;font-weight:900;background:var(--c-ink);color:#fff;border-radius:999px;padding:5px 14px;white-space:nowrap;opacity:0;transition:opacity .2s;pointer-events:none!important}
+#unitChip.show{opacity:1}
+#hand{margin-top:auto;padding:16px calc(var(--sar) + 8px) calc(var(--navpad) + 6px) calc(var(--sal) + 8px);background:linear-gradient(rgba(255,247,227,0),rgba(255,247,227,.94) 20%)}
+.el-row{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.el-ring{position:relative;width:44px;height:44px;flex:none}
+.el-ring svg{width:44px;height:44px;transform:rotate(-90deg);display:block}
+.el-ring b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:900;color:#fff}
+.el-bar{flex:1;height:24px;border-radius:12px;background:var(--c-ink);padding:4px;display:flex;gap:3px}
+.el-bar i{flex:1;border-radius:5px;background:#3d4f72;transition:background .15s}
+.el-bar i.on{background:var(--c-el)}
+.el-txt{font-size:18px;font-weight:900;min-width:58px;text-align:right}
+.hand-row{display:flex;gap:7px;align-items:flex-end}
+.next{flex:0 0 58px;text-align:center}
+.next .lbl{font-size:16px;font-weight:900;line-height:1.2}
+.next .card{transform:scale(.82);transform-origin:50% 100%;opacity:.85}
+.card{flex:1;min-width:0;touch-action:none}
+.card.sel{transform:translateY(-12px);border-color:var(--c-gold);box-shadow:0 0 0 3px var(--c-gold),0 8px 0 rgba(34,48,74,.25),0 0 22px rgba(255,201,60,.55),0 0 32px rgba(255,0,168,.28)}
+.card.sel::before{opacity:.52}
+.card.poor{filter:saturate(.35) brightness(.94)}
+.card.poor::before,.card.poor::after{opacity:.16;animation:none}
+.card.poor .cost{background:#8a94a8;animation:none}
+.card.drag{opacity:.35}
+.card.in{animation:cardIn .3s cubic-bezier(.2,1.5,.4,1)}
+.shake{animation:shake .35s !important}
+/* 偽全螢幕：requestFullscreen 失敗時使用，固定 100dvh 並蓋過其他內容 */
+body.pseudo-fs #app{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;z-index:999}
+#ghost{position:fixed;width:68px;height:68px;border-radius:18px;background:linear-gradient(160deg,#fff,#fff7ff 40%,#eaffff);border:3px solid var(--c-gold);box-shadow:0 6px 0 rgba(34,48,74,.25),0 0 18px rgba(155,77,255,.35);pointer-events:none;z-index:50;transform:translate(-50%,-125%);display:none;align-items:center;justify-content:center;overflow:hidden;isolation:isolate}
+#ghost::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(115deg,#ff00a8,#ff9a00,#ffee00,#00e67a,#00cfff,#7a5cff,#ff00a8);background-size:320% 320%;opacity:.32;animation:holoFlow 4s ease-in-out infinite alternate}
+#ghost>*{position:relative;z-index:1}
+#ghost.bad{border-color:var(--c-foe);opacity:.7}
+#toast{position:absolute;left:50%;bottom:calc(var(--navpad) + 214px);transform:translateX(-50%) translateY(10px);font-size:16px;font-weight:900;background:var(--c-ink);color:#fff;border-radius:999px;padding:8px 18px;white-space:nowrap;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;z-index:60;max-width:92%}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ---------- RESULT ---------- */
+#scr-result{background:rgba(34,48,74,.5);align-items:center;justify-content:center;padding:20px;z-index:20}
+.res-card{width:100%;max-width:360px;background:var(--c-cream);border-radius:28px;padding:22px 18px calc(18px + var(--sab));text-align:center;box-shadow:0 10px 0 rgba(0,0,0,.25);animation:popIn .55s cubic-bezier(.2,1.6,.4,1)}
+.res-title{font-size:52px;font-weight:900;line-height:1.2;-webkit-text-stroke:2px var(--c-ink);paint-order:stroke fill}
+.res-win{color:#ffb300}.res-lose{color:#93a0b8}.res-draw{color:#5bc8ff}
+.res-sub{font-size:18px;font-weight:800;margin:6px 0 12px}
+.res-rows{font-size:18px;font-weight:800;line-height:1.7;background:#fff;border-radius:16px;padding:10px;margin-bottom:16px}
+#curtain{position:absolute;inset:0;background:var(--c-gold);z-index:30;pointer-events:none;clip-path:circle(0% at 50% 50%)}
+#curtain.go{animation:wipe .9s ease-in-out}
+
+
+/* ---------- MODE / ROOM ---------- */
+#scr-mode,#scr-room{background:rgba(34,48,74,.55);align-items:center;justify-content:center;padding:18px;z-index:25}
+.mode-card,.room-card{width:100%;max-width:360px;background:var(--c-cream);border-radius:24px;padding:20px 16px calc(16px + var(--sab));box-shadow:0 10px 0 rgba(0,0,0,.22)}
+.mode-card h2,.room-card h2{margin:0 0 12px;font-size:24px;font-weight:900;text-align:center}
+.mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mode-btn{font-size:16px;font-weight:900;border:0;border-radius:16px;padding:14px 10px;background:#fff;box-shadow:0 5px 0 #d2bf8c;line-height:1.35;text-align:center}
+.mode-btn:active{transform:translateY(4px);box-shadow:0 1px 0 #d2bf8c}
+.mode-btn b{display:block;font-size:18px;margin-bottom:4px}
+.mode-btn span{font-size:16px;font-weight:700;opacity:.85}
+.room-card .row{display:flex;gap:8px;margin-top:10px}
+.room-card .row .btn{flex:1}
+.room-code{font-size:36px;font-weight:900;letter-spacing:8px;text-align:center;background:#fff;border-radius:16px;padding:12px;margin:10px 0}
+.room-status{font-size:16px;font-weight:800;text-align:center;line-height:1.5;margin:8px 0 4px}
+.room-input{width:100%;font-size:22px;font-weight:900;letter-spacing:6px;text-align:center;padding:12px;border-radius:14px;border:3px solid #ecdcb2;background:#fff;font-family:inherit}
+@keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+@keyframes shake{0%,100%{translate:0 0}20%{translate:-7px 0}40%{translate:7px 0}60%{translate:-5px 0}80%{translate:5px 0}}
+@keyframes cardIn{from{transform:translateY(30px) scale(.7);opacity:0}to{transform:none;opacity:1}}
+@keyframes popIn{from{transform:scale(.4) rotate(-6deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes bannerPop{0%{opacity:0;transform:scale(.5)}15%{opacity:1;transform:scale(1.12)}25%{transform:scale(1)}80%{opacity:1}100%{opacity:0;transform:translateY(-16px)}}
+@keyframes wipe{0%{clip-path:circle(0% at 50% 50%)}45%,55%{clip-path:circle(130% at 50% 50%)}100%{clip-path:circle(0% at 50% 100%)}}
+</style>
+</head>
+<body>
+<div id="app"><div id="stage">
+  <canvas id="gl"></canvas>
+  <div id="bootmsg">載入 3D 引擎中…</div>
+
+  <!-- MENU -->
+  <section id="scr-menu" class="screen hidden">
+    <div class="menu-top"><div class="ver" id="verMenu"></div><button id="btnShadow" class="btn" style="padding:6px 12px;font-size:16px"></button></div>
+    <div class="title-wrap"><div class="logo-zh">雙晶奇兵</div><div class="logo-en">PRISM DUO</div><br><div class="tagline">雙路推塔 · 即時卡牌對決</div></div>
+    <div class="spacer"></div>
+    <div class="info-btns"><button id="btnCodex" class="btn">📖 卡牌圖鑑</button><button id="btnRules" class="btn">❓ 玩法說明</button></div>
+    <div class="menu-status" id="menuStatus"></div>
+    <nav class="menu-nav">
+      <button id="btnDeck" class="nav-side"><i>🃏</i>牌組</button>
+      <button id="btnStart" class="btn-start">開始對決</button>
+      <button id="btnRunes" class="nav-side"><i>🔮</i>符文</button>
+    </nav>
+  </section>
+
+  <!-- PANEL -->
+  <section id="scr-panel" class="screen hidden">
+    <header class="p-head"><button id="btnBack" class="btn">← 返回</button><h2 id="pTitle"></h2><div id="pInfo"></div></header>
+    <div id="pTabs" class="p-tabs"></div>
+    <div id="pBody" class="p-body"></div>
+    <footer id="pFoot" class="p-foot"></footer>
+  </section>
+
+  <!-- MATCH HUD -->
+  <section id="scr-match" class="screen hidden pass">
+    <div id="hudTop">
+      <div class="hrow"><div class="tw" id="twFoe"></div><div id="timer">3:00</div></div>
+      <div class="hrow"><div class="tw me" id="twMe"></div><div class="rchips" id="rchips"></div><button id="btnQuit">離開</button></div>
+    </div>
+    <div id="banner"></div>
+    <div id="unitChip"></div>
+    <div id="hand">
+      <div class="el-row" id="elRow">
+        <div class="el-ring"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" fill="#12c7b2" stroke="#0b8d7e" stroke-width="5"/><circle id="elArc" cx="22" cy="22" r="18" fill="none" stroke="#ffc93c" stroke-width="5" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="113.1"/></svg><b id="elNum">5</b></div>
+        <div class="el-bar" id="elBar"></div>
+        <div class="el-txt" id="elTxt">5/10</div>
+      </div>
+      <div class="hand-row"><div class="next"><div class="lbl">下一張</div><div id="nextSlot"></div></div><div id="handSlots" style="display:flex;gap:7px;flex:1;min-width:0"></div></div>
+    </div>
+  </section>
+
+  <!-- RESULT -->
+  <section id="scr-result" class="screen hidden">
+    <div class="res-card"><div class="res-title" id="resTitle"></div><div class="res-sub" id="resSub"></div><div class="res-rows" id="resRows"></div><button id="btnHome" class="btn pri" style="width:100%;font-size:22px;padding:14px">回主選單</button></div>
+  </section>
+
+
+  <!-- MODE SELECT -->
+  <section id="scr-mode" class="screen hidden">
+    <div class="mode-card">
+      <h2>選擇模式</h2>
+      <div class="mode-grid">
+        <button class="mode-btn" data-mode="easy"><b>笨蛋 AI</b><span>輕鬆練習</span></button>
+        <button class="mode-btn" data-mode="hard"><b>頂級 AI</b><span>高難挑戰</span></button>
+        <button class="mode-btn" data-mode="trio"><b>3V3 協力</b><span>雙人+AI 隊友</span></button>
+        <button class="mode-btn" data-mode="duel"><b>好友切磋</b><span>1V1 對戰</span></button>
+      </div>
+      <button id="btnModeBack" class="btn" style="width:100%;margin-top:12px">返回</button>
+    </div>
+  </section>
+
+  <!-- ROOM -->
+  <section id="scr-room" class="screen hidden">
+    <div class="room-card">
+      <h2 id="roomTitle">房間</h2>
+      <div class="room-status" id="roomStatus">準備中…</div>
+      <div class="room-code" id="roomCode">----</div>
+      <input id="roomInput" class="room-input" maxlength="4" inputmode="numeric" pattern="[0-9]*" placeholder="輸入房號" autocomplete="off">
+      <div class="row">
+        <button id="btnRoomCreate" class="btn pri">建立房間</button>
+        <button id="btnRoomJoin" class="btn">加入房間</button>
+      </div>
+      <button id="btnRoomBack" class="btn" style="width:100%;margin-top:10px">返回</button>
+    </div>
+  </section>
+
+  <div id="curtain"></div>
+  <div id="toast"></div>
+</div></div>
+<div id="ghost"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+"use strict";
+/* =====================================================================
+   CONFIG —— 所有魔法數字集中於此
+   所有字體不低於 16px（JS 產生的 DOM 一律沿用 CSS 類別，不寫更小字級）
+   版本策略：見檔案頂部註解；修改數值請同步遞增 PATCH。
+   ===================================================================== */
+const VERSION='v1.1.3';
+const CONFIG={
+  ARENA:{HW:9,HL:16,RIVER:1.3,BRIDGE_X:5,BRIDGE_HW:1.5},
+  POS:{kingZ:13.2,wingZ:9.2,wingX:5},
+  MATCH:{TIME:180,OT:60,FAST_AT:60,REGEN:2.0,REGEN_FAST:1.6,CAP:10,START:5,DEPLOY_DELAY:0.7,MAX_UNITS:22,SPELL_TOWER_DMG:26,DEPLOY_MARGIN:0.6,FLY_H:2.4},
+  TOWER:{king:{name:'王座晶塔',hp:3200,dmg:95,atk:1.0,range:6.5,r:1.7,targets:'both',pref:'any',splash:0},
+         wing:{name:'翼塔',hp:1800,dmg:80,atk:0.8,range:7.0,r:1.2,targets:'both',pref:'any',splash:0}},
+  RUNE:{capAt:10,capHold:3,capTo:12,mendRed:0.10,spellNeed:3,spellOff:1,buildNeed:3,buildOff:1,overlordRange:50},
+  AI:{think:0.6,minGap:1.2,pushAt:8,
+    easy:{think:1.1,minGap:2.0,pushAt:9,miss:0.28},
+    hard:{think:0.35,minGap:0.7,pushAt:6,miss:0.02},
+    top:{think:0.28,minGap:0.55,pushAt:5,miss:0.0}},
+  FX:{PARTICLES:280,RINGS:24,PROJ:44},
+  CAM:{fov:36,elev:57,sway:0.3},
+  COL:{me:0x2f7bff,foe:0xff4d5e,meBar:0x37c8ff,foeBar:0xff5a6a}
+};
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t, rnd=(a,b)=>a+Math.random()*(b-a), DEG=Math.PI/180;
+const hex=n=>'#'+n.toString(16).padStart(6,'0');
+/* =====================================================================
+   CARDS —— 32 張（16 兵種 / 8 建築 / 8 法術），圖鑑與對局共用同一資料源
+   數值單位：range/splash/rad=格、speed=格/秒、atk=秒/次、life/dur/delay=秒
+   ===================================================================== */
+const T_=(id,name,cost,em,o)=>Object.assign({id,name,cost,em,type:'troop',count:1,fly:false,targets:'ground',pref:'any',splash:0,size:1,r:.45,fx:{c:0xffffff}},o);
+const B_=(id,name,cost,em,o)=>Object.assign({id,name,cost,em,type:'building',count:1,fly:false,targets:'ground',pref:'any',splash:0,size:1,r:.9,speed:0,dmg:0,atk:0,range:0,fx:{c:o.col[0]}},o);
+const P_=(id,name,cost,em,o)=>Object.assign({id,name,cost,em,type:'spell'},o);
+const CARDS=[
+ // ---- 兵種 16 ----
+ T_('acorn','橡果兵',1,'🌰',{hp:190,dmg:55,atk:1.0,range:1,speed:3.3,role:'先鋒',desc:'便宜的單體先鋒，快攻與牽制首選。',shape:'kid',hat:'acorn',wp:'sword',col:[0xc98a3c,0x7a4a1e],fx:{c:0xffb347}}),
+ T_('bean','豆丁小隊',2,'🫘',{count:4,hp:35,dmg:28,atk:1.0,range:1,speed:4,size:.8,r:.36,role:'地面群攻',desc:'四名豆丁一擁而上，圍毆單體強者。',shape:'kid',hat:'leaf',wp:'sword',col:[0x58c94a,0x2f8f3a],fx:{c:0x7be36a}}),
+ T_('sling','彈弓手',2,'🎯',{hp:170,dmg:62,atk:1.1,range:5,speed:1.7,targets:'both',role:'遠程',desc:'便宜的對空對地遠程火力。',shape:'kid',hat:'cap',wp:'sling',col:[0xff8a3d,0xffd23f],fx:{c:0xffd23f}}),
+ T_('buzz','蜂鳴群',3,'🐝',{count:4,fly:true,hp:47,dmg:36,atk:.9,range:1,speed:2.7,targets:'both',size:.75,r:.32,role:'空中群攻',desc:'四隻飛蜂，只能攻擊地面的單位打不到牠們。',shape:'bug',col:[0xffd23f,0x3b2f2f],fx:{c:0xffe066}}),
+ T_('warden','盾衛',3,'🛡️',{hp:920,dmg:72,atk:1.2,range:1,speed:1.5,size:1.15,r:.5,role:'小肉坦',desc:'便宜又耐打，替後排擋下火力。',shape:'kid',hat:'helm',wp:'shield',col:[0x4f8dff,0xdfe7f5],fx:{c:0x8fb8ff}}),
+ T_('twins','雙弓姊妹',3,'🏹',{count:2,hp:205,dmg:52,atk:1.0,range:5,speed:1.7,targets:'both',role:'遠程',desc:'兩名弓手，穩定的對空輸出。',shape:'kid',hat:'hood',wp:'bow',col:[0xff6fa8,0x9b4dff],fx:{c:0xff9ac6}}),
+ T_('shade','影刃',3,'🗡️',{hp:430,dmg:190,atk:1.3,range:1,speed:2.9,role:'刺客',sp:'first',desc:'高速刺客。特殊：登場後第一擊傷害 ×2。',shape:'kid',hat:'ninja',wp:'dagger',col:[0x6c4bd8,0x2a2350],fx:{c:0x9b7bff}}),
+ T_('mole','炸彈鼴',3,'💣',{hp:270,dmg:115,atk:1.6,range:4,speed:1.5,splash:2,role:'範圍遠程',desc:'投擲炸彈，對地面造成 2 格濺射。',shape:'mole',col:[0x9a6b4f,0xffc93c],fx:{c:0xff8a3d}}),
+ T_('whale','雲朵鯨',4,'🐳',{fly:true,hp:820,dmg:92,atk:1.5,range:3,speed:1.3,targets:'both',splash:2,size:1.3,r:.7,role:'空中肉坦',desc:'會飛的小肉坦，吐出濺射水彈。',shape:'whale',col:[0x5bc8ff,0xffffff],fx:{c:0x9be3ff}}),
+ T_('spark','火花法師',4,'🔥',{hp:430,dmg:122,atk:1.5,range:5,speed:1.5,targets:'both',splash:2,role:'範圍遠程',desc:'火花彈濺射 2 格，剋制成群單位。',shape:'kid',hat:'wizard',wp:'staff',col:[0xff5a3c,0xffc93c],fx:{c:0xff7a3c}}),
+ T_('rhino','衝鋒犀',4,'🦏',{hp:1150,dmg:165,atk:1.4,range:1,speed:0.6,size:1.2,r:.65,role:'衝鋒',sp:'charge',desc:'特殊：連續移動 2 秒後，下一擊移動與傷害分別 ×8 / ×3。',shape:'rhino',col:[0x9aa7b8,0xfff1c9],fx:{c:0xc9d4e3}}),
+ T_('frost','冰晶術士',5,'❄️',{count:2,hp:480,dmg:72,atk:1.4,range:5,speed:1.5,targets:'both',splash:2,slow:.3,slowT:2,role:'控制遠程',desc:'兩名冰晶術士。特殊：命中使目標緩速 30%，持續 2 秒。',shape:'kid',hat:'wizard',wp:'staff',col:[0x49d6e8,0xeafcff],fx:{c:0x8ff0ff}}),
+ T_('fist','石拳巨匠',5,'🪨',{hp:2500,dmg:145,atk:1.5,range:1,speed:1.0,pref:'building',size:1.5,r:.8,role:'肉坦',desc:'只攻擊建築與塔，無視沿途小兵。',shape:'giant',col:[0xb9a58a,0x7d6b57],fx:{c:0xd9c7a8}}),
+ T_('kite','浮空爐',6,'🎈',{fly:true,hp:1980,dmg:330,atk:2.4,range:1,speed:1.2,pref:'building',size:1.25,r:.7,role:'空中攻城',desc:'空中攻城器，只攻擊建築與塔。',shape:'kite',col:[0xff7a59,0xffe08a],fx:{c:0xffa27a}}),
+ T_('treant','遠古樹靈',7,'🌳',{hp:4600,dmg:185,atk:1.8,range:1,speed:.85,pref:'building',size:1.9,r:.95,role:'超級肉坦',sp:'seed',desc:'只攻擊建築與塔。特殊：倒下時生出 3 名橡果兵。',shape:'treant',col:[0x8a5a2b,0x3fbf5a],fx:{c:0x6fdc7e}}),
+ T_('drake','三頭晶龍',9,'🐲',{fly:true,hp:3100,dmg:155,atk:1.2,range:3.5,speed:1.1,targets:'both',splash:2,size:1.7,r:.9,role:'空中王牌',sp:'siege',desc:'最昂貴的空中霸主，2 格濺射對空對地。特殊：對建築/塔額外造成 20% 傷害。',shape:'drake',col:[0x9b4dff,0x49e6c1],fx:{c:0xc08bff}}),
+ // ---- 建築 8 ----
+ B_('wall','刺藤牆',2,'🌵',{hp:750,life:30,thorns:25,desc:'不會攻擊。特殊：近戰攻擊它的單位每次受到 25 反傷。',shape:'wall',col:[0x4fbf5a,0xffe066]}),
+ B_('turret','彈珠砲台',3,'🔫',{hp:660,life:30,dmg:70,atk:.8,range:5.5,desc:'便宜的對地防禦砲台。',shape:'turret',col:[0x4f8dff,0xffc93c]}),
+ B_('ballista','星光弩塔',4,'✴️',{hp:710,life:35,dmg:112,atk:1.1,range:6.5,targets:'both',desc:'對空對地的長程防禦。',shape:'ballista',col:[0xffc93c,0x9b4dff]}),
+ B_('hut','蘑菇兵營',4,'🍄',{hp:660,life:40,spawn:{id:'bean',n:2,every:3},desc:'特殊：每 3 秒產出 2 名豆丁。',shape:'hut',col:[0xff5a6a,0xfff1c9]}),
+ B_('well','星露井',5,'⛲',{hp:2070,life:50,well:9,desc:'特殊：每 9 秒為我方 +2 星能（全程約 +10）。',shape:'well',col:[0x12c7b2,0xdfe7f5]}),
+ B_('pylon','電弧塔',5,'⚡',{hp:920,life:35,dmg:62,atk:1.3,range:5,targets:'both',splash:2,desc:'電弧濺射 2 格，對空對地清理雜兵。',shape:'pylon',col:[0x49d6e8,0xffe066]}),
+ B_('hive','嗡嗡蜂巢',6,'🍯',{hp:820,life:45,spawn:{id:'buzz',n:2,every:5},desc:'特殊：每 5 秒產出 2 隻飛蜂。',shape:'hive',col:[0xffb52e,0x7a4a1e]}),
+ B_('mortar','熔岩臼砲',7,'🌋',{hp:1000,life:40,dmg:321,atk:3.5,range:20,minRange:3,splash:2,lob:true,desc:'超長射程 20（最小射程 3），濺射 2.0 格，貼河岸放置可越河轟擊翼塔。',shape:'mortar',col:[0xff5a3c,0x5a4a6a]}),
+ // ---- 法術 8（皆延遲落地；對塔傷害 26）----
+ P_('zap','電火花',2,'⚡',{rad:2.2,dmg:90,delay:.6,stun:.5,desc:'小範圍傷害並暈眩 0.5 秒。',fx:{c:0xffe066}}),
+ P_('rally','狂熱鼓',2,'🥁',{rad:7,delay:.6,haste:5,desc:'範圍內我方單位移動與攻速 +35%，持續 5 秒。',fx:{c:0xff8a3d}}),
+ P_('frostring','冰霜環',3,'🧊',{rad:3,dmg:40,delay:.6,slow:.5,slowT:4,desc:'範圍傷害並緩速 50%，持續 4 秒。',fx:{c:0x8ff0ff}}),
+ P_('gale','颶風推',3,'🌪️',{rad:5.4,dmg:60,delay:.6,knock:9,desc:'將敵方單位朝其後方擊退 9 格。',fx:{c:0xbfe9ff}}),
+ P_('bloom','治癒泉',3,'💚',{rad:3,delay:.6,heal:60,dur:4,desc:'每 0.5 秒治療範圍內我方單位 60，持續 4 秒（不治療塔與建築）。',fx:{c:0x6fdc7e}}),
+ P_('blaze','火球隕',4,'☄️',{rad:2.3,dmg:320,delay:.6,knock:1,desc:'高傷害中範圍，附帶擊退 1 格。',fx:{c:0xff7a3c}}),
+ P_('mire','毒霧沼',4,'☠️',{rad:3.2,dot:45,dur:6,delay:.6,slow:.2,slowT:.6,desc:'每 0.5 秒 45 傷害持續 6 秒，範圍內緩速 20%。',fx:{c:0xb86bff}}),
+ P_('meteor','隕星墜落',7,'🌠',{rad:11.1,dmg:1234,delay:.6,secondDelay:4,secondRad:5,desc:'降維打擊，4 秒後在原地再次落下，再次範圍 5，傷害相同。',fx:{c:0xff5a6a}})
+];
+const CARD={};CARDS.forEach(c=>CARD[c.id]=c);
+const TYPE_ZH={troop:'兵種',building:'建築',spell:'法術'};
+
+/* ===================== RUNES —— 5 選 3 ===================== */
+const RUNES=[
+ {id:'cap',name:'擴容符文',em:'🔷',desc:'持有 '+CONFIG.RUNE.capAt+' 星能 '+CONFIG.RUNE.capHold+' 秒後，該局星能上限變為 '+CONFIG.RUNE.capTo},
+ {id:'mend',name:'修復符文',em:'💗',desc:'任一翼塔被毀後，另一翼塔受到的傷害 -'+Math.round(CONFIG.RUNE.mendRed*100)+'%'},
+ {id:'spell',name:'詠唱符文',em:'📜',desc:'使用任意 '+CONFIG.RUNE.spellNeed+' 次法術後，法術卡費用 -'+CONFIG.RUNE.spellOff+'（最低 1）'},
+ {id:'build',name:'工匠符文',em:'🔧',desc:'使用任意 '+CONFIG.RUNE.buildNeed+' 次建築後，建築卡費用 -'+CONFIG.RUNE.buildOff+'（最低 1）'},
+ {id:'overlord',name:'霸王符文',em:'👑',desc:'擊毀對方任一翼塔後，王座晶塔射程變為 '+CONFIG.RUNE.overlordRange},
+ {id:'vanguard',name:'先鋒符文',em:'⚔️',desc:'擊毀對方任一翼塔後，我方兵種部署後射程 +1，且能免疫 1 次傷害'}
+];
+const RUNE={};RUNES.forEach(r=>RUNE[r.id]=r);
+function costWith(c,runes,runeState){let k=c.cost;if(c.type==='spell'&&runes.includes('spell')&&runeState&&runeState.spellN>=CONFIG.RUNE.spellNeed)k-=CONFIG.RUNE.spellOff;if(c.type==='building'&&runes.includes('build')&&runeState&&runeState.buildN>=CONFIG.RUNE.buildNeed)k-=CONFIG.RUNE.buildOff;return Math.max(1,k);}
+
+/* ===================== 狀態機 / 存檔 ===================== */
+// screen: menu / deck / runes / codex / rules / match / result
+const S={screen:'boot',deck:['acorn','sling','warden','twins','spark','fist','turret','blaze'],runes:['cap','mend','spell'],shadow:'low',mode:'easy',room:null,pid:null,isHost:false};
+(function load(){try{const d=JSON.parse(localStorage.getItem('prismduo_v1')||'null');if(d){
+  if(Array.isArray(d.deck))S.deck=d.deck.filter(id=>CARD[id]).slice(0,8);
+  if(Array.isArray(d.runes))S.runes=d.runes.filter(id=>RUNE[id]).slice(0,3);
+  if(['off','low','high'].includes(d.shadow))S.shadow=d.shadow;}}catch(e){}})();
+function save(){try{localStorage.setItem('prismduo_v1',JSON.stringify({deck:S.deck,runes:S.runes,shadow:S.shadow}));}catch(e){}}
+/* ===================== NET —— Firebase 即時房間 ===================== */
+const FBCFG={apiKey:"AIzaSyACjxWEkXkPUBv6xiWtVWZdsFvxeKURJ1Q",authDomain:"time-f681a.firebaseapp.com",databaseURL:"https://time-f681a-default-rtdb.firebaseio.com",projectId:"time-f681a",storageBucket:"time-f681a.firebasestorage.app",messagingSenderId:"486171948384",appId:"1:486171948384:web:715043928d3a0a0cd39a05"};
+const NET={db:null,ref:null,code:null,unsub:null,seq:0,lastSeq:0,lastSeqBy:{},enteredSeed:null,ready:false};
+function netInit(){
+  if(NET.db)return true;
+  if(typeof firebase==='undefined'){toast('連線模組載入失敗');return false;}
+  try{if(!firebase.apps.length)firebase.initializeApp(FBCFG);NET.db=firebase.database();return true;}catch(e){console.error(e);toast('Firebase 初始化失敗');return false;}
+}
+function netCode(){return String(Math.floor(1000+Math.random()*9000));}
+function netLeave(){
+  if(NET.unsub){try{NET.unsub()}catch(e){}NET.unsub=null;}
+  if(NET.ref){try{NET.ref.child('players').off('value');}catch(e){}}
+  if(NET.ref&&S.isHost){try{NET.ref.remove()}catch(e){}}
+  NET.ref=null;NET.code=null;NET.seq=0;NET.lastSeq=0;NET.lastSeqBy={};NET.enteredSeed=null;NET.ready=false;S.room=null;S.pid=null;S.isHost=false;
+}
+function netPushAction(act){
+  if(!NET.ref||!M.running)return;
+  NET.seq++;act.seq=NET.seq;act.by=S.pid;
+  NET.ref.child('acts').push(act);
+}
+function netBindRoom(code){
+  NET.code=code;NET.ref=NET.db.ref('prismduo/'+code);
+  const h=NET.ref.on('value',snap=>{
+    const v=snap.val();if(!v){if(S.screen==='room'){$('roomStatus').textContent='房間已關閉';}return;}
+    if(S.screen==='room'){
+      const n=v.players?Object.keys(v.players).length:0;
+      const need=v.mode==='trio'?2:2;
+      $('roomCode').textContent=code;
+      $('roomStatus').textContent=(v.mode==='trio'?'3V3 協力':'好友切磋')+'　'+n+'/'+need+' 人'+(v.status==='play'?'　對戰中':'　等待中…');
+      if(v.status==='play'&&!M.running&&S.isHost===false&&v.host!==S.pid){/* guest waits start signal via acts */}
+    }
+    // 修復：打完後 M.running=false、status 仍是 play、seed 仍在，任何一次 Firebase value 變化（包含結算廣播自己推的 finish）都會誤觸重開。必須同時滿足：在房間畫面、還沒打完、不是已進入過的 seed。
+    if(v.status==='play'&&!M.running&&v.seed!=null&&!M.result&&S.screen==='room'&&v.seed!==NET.enteredSeed){
+      if(S.mode==='duel'||S.mode==='trio')enterNetMatch(v);
+    }
+  });
+  const ha=NET.ref.child('acts').on('child_added',snap=>{
+    const a=snap.val();if(!a||a.by===S.pid)return;
+    // 雙方各用自己的 seq 計數器：必須按發送者分開去重，否則一方先發多個動作就會吃掉另一方的動作
+    if(a.seq){const last=NET.lastSeqBy[a.by]||0;if(a.seq<=last)return;NET.lastSeqBy[a.by]=a.seq;NET.lastSeq=Math.max(NET.lastSeq,a.seq);}
+    applyNetAction(a);
+  });
+  NET.unsub=()=>{NET.ref.off('value',h);NET.ref.child('acts').off('child_added',ha);};
+}
+async function netCreate(mode){
+  if(!netInit())return;
+  netLeave();
+  let code=netCode(),tries=0;
+  while(tries<12){
+    const snap=await NET.db.ref('prismduo/'+code).once('value');
+    if(!snap.exists())break;code=netCode();tries++;
+  }
+  S.isHost=true;S.pid='h'+Math.random().toString(36).slice(2,8);S.mode=mode;S.room=code;
+  const body={mode,host:S.pid,status:'wait',created:Date.now(),players:{[S.pid]:{slot:0,deck:S.deck,runes:S.runes,name:'房主'}}};
+  await NET.db.ref('prismduo/'+code).set(body);
+  netBindRoom(code);
+  $('roomInput').classList.add('hidden');
+  $('btnRoomCreate').classList.add('hidden');
+  $('btnRoomJoin').classList.add('hidden');
+  $('roomCode').textContent=code;
+  $('roomStatus').textContent='已建立，等待對手加入…';
+  // host watches for enough players then can start
+  NET.ref.child('players').on('value',snap=>{
+    const ps=snap.val()||{};const n=Object.keys(ps).length;
+    if(S.isHost&&S.screen==='room'&&n>=2&&!M.running&&!M.result){
+      $('roomStatus').textContent='對手已到！即將開始…';
+      setTimeout(()=>{if(S.isHost&&!M.running&&!M.result)hostBeginMatch();},600);
+    }
+  });
+}
+async function netJoin(mode,code){
+  if(!netInit())return;
+  code=String(code||'').replace(/\D/g,'').slice(0,4);
+  if(code.length!==4){toast('請輸入 4 位房號');sfx('err');return;}
+  netLeave();
+  const ref=NET.db.ref('prismduo/'+code);
+  const snap=await ref.once('value');
+  if(!snap.exists()){toast('找不到房間');sfx('err');return;}
+  const v=snap.val();
+  if(v.status&&v.status!=='wait'){toast('對局已開始');sfx('err');return;}
+  if(v.mode!==mode){toast('房間模式不符');sfx('err');return;}
+  const n=v.players?Object.keys(v.players).length:0;
+  if(n>=2){toast('房間已滿');sfx('err');return;}
+  S.isHost=false;S.pid='g'+Math.random().toString(36).slice(2,8);S.mode=mode;S.room=code;
+  await ref.child('players/'+S.pid).set({slot:1,deck:S.deck,runes:S.runes,name:'訪客'});
+  netBindRoom(code);
+  $('roomInput').classList.add('hidden');
+  $('btnRoomCreate').classList.add('hidden');
+  $('btnRoomJoin').classList.add('hidden');
+  $('roomCode').textContent=code;
+  $('roomStatus').textContent='已加入，等待房主開始…';
+}
+function hostBeginMatch(){
+  if(!S.isHost||!NET.ref||M.running||M.result)return;
+  const seed=Math.floor(Math.random()*1e9);
+  NET.ref.update({status:'play',seed,t0:Date.now()});
+  NET.ref.once('value').then(snap=>{const v=snap.val();enterNetMatch(v);});
+}
+function enterNetMatch(v){
+  if(M.running||!v||M.result)return;
+  if(v.seed!=null&&v.seed===NET.enteredSeed)return;
+  NET.enteredSeed=v.seed;
+  S.mode=v.mode;
+  const pseudo=()=>document.body.classList.add('pseudo-fs');
+  try{const el=document.documentElement,rq=el.requestFullscreen||el.webkitRequestFullscreen;
+    if(rq){const p=rq.call(el,{navigationUI:'hide'});if(p&&p.catch)p.catch(pseudo);}else pseudo();}catch(e){pseudo();}
+  curtain(()=>{
+    startNetMatch(v);
+    if(!M.running){NET.enteredSeed=null;return;}
+    HUD.build();showScreen('match');HUD.update();fitCamera();banner(v.mode==='trio'?'3V3 開始！':'好友對決！');
+  });
+}
+function applyNetAction(a){
+  if(!M.running||!a)return;
+  if(a.type==='deploy'){
+    const ci=a.ci;const c=CARD[a.id];if(!c||ci==null)return;
+    // 對方出牌是權威：必須強制落地，不能因本地星能/手牌差一點點（幀率差造成）就丟棄，否則雙方戰場會越差越多。
+    const T=M.ctrls[ci];if(!T)return;
+    const cost=effCostCtrl(T,c);
+    T.elixir=Math.max(0,T.elixir-cost);T.spent+=cost;
+    const i=T.hand.indexOf(c.id);
+    if(i>=0){T.hand[i]=T.next;T.queue.push(c.id);T.next=T.queue.shift();}
+    if(c.type==='spell')T.runeState.spellN++;else if(c.type==='building')T.runeState.buildN++;
+    const team=T.team;
+    if(c.type==='spell'){
+      const sp={c,team,x:a.x,z:a.z,t:c.delay,T:c.delay,tel:FX.telegraph(a.x,a.z,c.rad,c.fx.c),drop:null};
+      if(c.dmg&&c.delay>=.8)sp.drop=FX.getProj(c.fx.c,.3+c.rad*.14);
+      M.spells.push(sp);sfx('spell');
+    }else{
+      M.pend.push({c,team,x:a.x,z:a.z,t:CONFIG.MATCH.DEPLOY_DELAY});
+      FX.ring(a.x,a.z,teamCol(team),c.r*2+1.4,.3,CONFIG.MATCH.DEPLOY_DELAY);sfx('deploy');
+    }
+  }else if(a.type==='finish'){
+    finish(a.winner,a.why,a.quitter,true);
+  }else if(a.type==='ot'){
+    if(M.phase==='play'){M.phase='ot';M.time=CONFIG.MATCH.OT;banner('平手！加時 60 秒');sfx('spell');}
+  }else if(a.type==='emote'){banner(a.text||'');}
+}
+
+
+/* ===================== AUDIO —— WebAudio 程式化音效 ===================== */
+const AU={ctx:null};
+function auInit(){if(AU.ctx)return;try{AU.ctx=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}
+function tone(f,d,type,vol,f2,delay){const a=AU.ctx;if(!a)return;const t=a.currentTime+(delay||0),o=a.createOscillator(),g=a.createGain();
+  o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(Math.max(20,f2),t+d);
+  g.gain.setValueAtTime(vol||.12,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+d+.02);}
+function noise(d,vol,fq){const a=AU.ctx;if(!a)return;const n=Math.floor(a.sampleRate*d),buf=a.createBuffer(1,n,a.sampleRate),ch=buf.getChannelData(0);
+  for(let i=0;i<n;i++)ch[i]=(Math.random()*2-1)*(1-i/n);const s=a.createBufferSource(),g=a.createGain(),fl=a.createBiquadFilter();
+  fl.type='lowpass';fl.frequency.value=fq||1200;s.buffer=buf;g.gain.value=vol||.15;s.connect(fl);fl.connect(g);g.connect(a.destination);s.start();}
+let lastHitSfx=0;
+function sfx(k){if(!AU.ctx)return;if(AU.ctx.state==='suspended')AU.ctx.resume();
+  switch(k){
+    case'click':tone(660,.07,'triangle',.1,880);break;
+    case'deploy':tone(330,.16,'triangle',.14,660);tone(990,.1,'sine',.06,1320,.08);break;
+    case'spell':tone(880,.3,'sawtooth',.06,220);break;
+    case'hit':{const n=performance.now();if(n-lastHitSfx<70)return;lastHitSfx=n;tone(rnd(180,260),.06,'square',.04,90);break;}
+    case'boom':noise(.35,.3,700);tone(120,.3,'sine',.2,40);break;
+    case'big':noise(.7,.4,500);tone(90,.6,'sine',.28,30);break;
+    case'err':tone(200,.12,'square',.08,140);tone(150,.14,'square',.08,100,.1);break;
+    case'win':[523,659,784,1047].forEach((f,i)=>tone(f,.22,'triangle',.14,0,i*.13));break;
+    case'lose':[392,330,262,196].forEach((f,i)=>tone(f,.26,'triangle',.12,0,i*.16));break;
+    case'tick':tone(1200,.04,'sine',.05);break;
+  }}
+/* ---- 以上：CARDS / RUNES / 狀態 / AUDIO；以下：3D ---- */
+/* =====================================================================
+   3D —— 場景 / 戰場 / Q 版低面數模型（啞光 Lambert、高飽和純色）
+   ===================================================================== */
+let renderer,scene,camera,sun,raycaster;
+const V={t:0,mix:0,fitD:46,offY:0,shake:0,W:360,H:640,waves:[]};
+const stage=$('stage'),glc=$('gl');
+const G={},MATS={},BMATS={};
+const SKIN=0xffe0bd,INK=0x2a2f45,STONE=0xfff1c9,WOOD=0xa8683a,METAL=0xdfe7f5;
+function mat(c){return MATS[c]||(MATS[c]=new THREE.MeshLambertMaterial({color:c}));}
+function bmat(c,op){const k=c+'_'+op;return BMATS[k]||(BMATS[k]=new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:op,depthWrite:false}));}
+function mk(geo,color,p,s,r){const m=new THREE.Mesh(geo,mat(color));if(p)m.position.set(p[0],p[1],p[2]);if(s)m.scale.set(s[0],s[1],s[2]);if(r)m.rotation.set(r[0],r[1],r[2]);m.castShadow=true;return m;}
+function teamCol(t){return t===0?CONFIG.COL.me:CONFIG.COL.foe;}
+
+function init3D(){
+  renderer=new THREE.WebGLRenderer({canvas:glc,antialias:true,alpha:true,powerPreference:'high-performance'});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  scene=new THREE.Scene();scene.background=new THREE.Color(0x9fe0ff);
+  camera=new THREE.PerspectiveCamera(CONFIG.CAM.fov,9/16,1,500);
+  raycaster=new THREE.Raycaster();
+  scene.add(new THREE.HemisphereLight(0xffffff,0xfff0d0,1.7));
+  sun=new THREE.DirectionalLight(0xffffff,2.0);sun.position.set(9,28,10);
+  const sc=sun.shadow.camera;sc.left=-19;sc.right=19;sc.top=21;sc.bottom=-21;sc.near=1;sc.far=80;sun.shadow.bias=-0.0006;sun.shadow.normalBias=.03;
+  scene.add(sun);scene.add(sun.target);
+  G.sph=new THREE.SphereGeometry(1,14,10);G.box=new THREE.BoxGeometry(1,1,1);G.cyl=new THREE.CylinderGeometry(1,1,1,14);
+  G.cone=new THREE.ConeGeometry(1,1,12);G.cap=new THREE.CapsuleGeometry(.5,.6,3,12);G.tor=new THREE.TorusGeometry(1,.14,6,20);
+  G.oct=new THREE.OctahedronGeometry(1,0);G.ico=new THREE.IcosahedronGeometry(1,0);
+  G.circ=new THREE.CircleGeometry(1,28);G.circ.rotateX(-Math.PI/2);G.ring=new THREE.RingGeometry(.86,1,44);G.ring.rotateX(-Math.PI/2);
+  buildArena();applyShadow();
+}
+// 陰影品質可調：off / low(1024) / high(2048)
+function applyShadow(){
+  const q=S.shadow;renderer.shadowMap.enabled=q!=='off';sun.castShadow=q!=='off';
+  const n=q==='high'?2048:1024;sun.shadow.mapSize.set(n,n);
+  if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}
+  scene.traverse(o=>{if(o.material&&o.material.isMeshLambertMaterial)o.material.needsUpdate=true;});
+}
+function buildArena(){
+  const A=CONFIG.ARENA,P=CONFIG.POS;
+  // 程式化地面紋理（不使用外部圖片）
+  const cv=document.createElement('canvas');cv.width=288;cv.height=512;const g=cv.getContext('2d');
+  const su=cv.width/(2*A.HW),sv=cv.height/(2*A.HL),ux=x=>(x+A.HW)*su,uz=z=>(z+A.HL)*sv;
+  for(let i=0;i<18;i++)for(let j=0;j<32;j++){g.fillStyle=(i+j)%2?'#8fe26c':'#82d95f';g.fillRect(i*su,j*sv,su+1,sv+1);}
+  g.fillStyle='#f3dca4';
+  const band=(x0,z0,x1,z1)=>g.fillRect(ux(x0),uz(z0),(x1-x0)*su,(z1-z0)*sv);
+  band(-P.wingX-1,-P.wingZ,-P.wingX+1,P.wingZ);band(P.wingX-1,-P.wingZ,P.wingX+1,P.wingZ);
+  band(-P.wingX-1,P.wingZ-1,P.wingX+1,P.wingZ+1);band(-P.wingX-1,-P.wingZ-1,P.wingX+1,-P.wingZ+1);
+  band(-1,P.wingZ,1,P.kingZ);band(-1,-P.kingZ,1,-P.wingZ);
+  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(2*A.HW,2*A.HL),new THREE.MeshLambertMaterial({map:tex}));
+  ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+  const tray=mk(G.box,0xf2c25e,[0,-.66,0],[2*A.HW+1.6,1.3,2*A.HL+1.6]);tray.castShadow=false;tray.receiveShadow=true;scene.add(tray);
+  const table=new THREE.Mesh(new THREE.CircleGeometry(120,40),mat(0x9be8c4));table.rotation.x=-Math.PI/2;table.position.y=-1.32;table.receiveShadow=true;scene.add(table);
+  const river=new THREE.Mesh(new THREE.PlaneGeometry(2*A.HW,2*A.RIVER),mat(0x3fc1ff));river.rotation.x=-Math.PI/2;river.position.y=.02;river.receiveShadow=true;scene.add(river);
+  for(let i=0;i<7;i++){const w=mk(G.box,0xc4f0ff,[-8+i*2.6,.04,rnd(-.8,.8)],[1.1,.02,.14]);w.castShadow=false;scene.add(w);V.waves.push(w);}
+  for(const sx of[-1,1]){
+    const b=mk(G.box,0xe0a15a,[sx*A.BRIDGE_X,.1,0],[A.BRIDGE_HW*2,.22,A.RIVER*2+.7]);b.receiveShadow=true;scene.add(b);
+    for(const k of[-1,1])scene.add(mk(G.box,0xa8683a,[sx*A.BRIDGE_X+k*(A.BRIDGE_HW-.1),.35,0],[.2,.3,A.RIVER*2+.7]));
+    for(let i=-2;i<=2;i++){const pl=mk(G.box,0xc98a4a,[sx*A.BRIDGE_X,.215,i*.62],[A.BRIDGE_HW*2-.5,.02,.08]);pl.castShadow=false;scene.add(pl);}
+  }
+  const tree=(x,z,s)=>{const t=new THREE.Group();t.add(mk(G.cyl,WOOD,[0,.4,0],[.16,.8,.16]),mk(G.cone,0x3fbf5a,[0,1.2,0],[.6,1.1,.6]),mk(G.cone,0x58d46a,[0,1.75,0],[.42,.8,.42]));t.position.set(x,0,z);t.scale.setScalar(s);scene.add(t);};
+  [[-8.4,15.3,1],[8.4,15.3,1.1],[-8.4,-15.3,1.1],[8.4,-15.3,1],[-8.5,3.2,.8],[8.5,3.2,.8],[-8.5,-3.2,.8],[8.5,-3.2,.8]].forEach(a=>tree(a[0],a[1],a[2]));
+  [[-1.8,5.6,.3],[2.2,-5.8,.3],[-8.3,9,.35],[8.3,-9,.35],[0,2.2,.26],[0,-2.2,.26]].forEach(a=>scene.add(mk(G.ico,0xcfd6e0,[a[0],a[2]*.55,a[1]],[a[2]*1.3,a[2],a[2]])));
+  [[-3,14.6],[3.2,-14.6],[7.6,6],[-7.6,-6]].forEach(a=>{scene.add(mk(G.sph,0xff8fb8,[a[0],.12,a[1]],[.16,.12,.16]));scene.add(mk(G.sph,0xffe066,[a[0]+.4,.1,a[1]+.2],[.13,.1,.13]));});
+}
+
+/* ---------- 模型工廠：依卡牌 shape 以幾何體拼裝 ---------- */
+function buildModel(c,team){
+  const root=new THREE.Group(),b=new THREE.Group();root.add(b);b.rotation.order='YXZ'; // 先轉向再前傾，攻擊動作永遠朝面向
+  const tc=teamCol(team),A=c.col[0],B=c.col[1],H=Math.PI/2,ud={body:b};
+  const add=(...a)=>{const m=mk(...a);b.add(m);return m;};
+  const eyes=(y,z,dx,s)=>{add(G.sph,INK,[-dx,y,z],[s,s,s]);add(G.sph,INK,[dx,y,z],[s,s,s]);};
+  const flag=()=>{add(G.cyl,STONE,[0,.06,0],[.98,.12,.98]);add(G.cyl,WOOD,[.72,.75,-.62],[.035,1.5,.035]);add(G.box,tc,[.94,1.3,-.62],[.42,.28,.04]);};
+  let h=1.8;
+  switch(c.shape){
+   case'kid':{
+    add(G.cap,A,[0,.58,0],[.82,.72,.72]);add(G.tor,tc,[0,1.0,0],[.33,.33,.6],[H,0,0]);
+    add(G.sph,SKIN,[0,1.36,0],[.43,.41,.41]);eyes(1.4,.37,.15,.065);
+    add(G.sph,SKIN,[-.5,.68,.05],[.14,.14,.14]);add(G.sph,SKIN,[.5,.68,.12],[.14,.14,.14]);
+    add(G.sph,INK,[-.2,.08,.05],[.17,.1,.22]);add(G.sph,INK,[.2,.08,.05],[.17,.1,.22]);
+    h=2.0;
+    switch(c.hat){
+      case'acorn':add(G.sph,B,[0,1.58,0],[.47,.3,.47]);add(G.cyl,B,[0,1.92,0],[.05,.16,.05]);h=2.1;break;
+      case'leaf':add(G.cone,B,[0,1.88,0],[.17,.34,.17]);h=2.1;break;
+      case'cap':add(G.sph,B,[0,1.6,0],[.45,.24,.45]);add(G.box,B,[0,1.56,.42],[.5,.06,.3]);break;
+      case'helm':add(G.sph,METAL,[0,1.5,0],[.48,.36,.48]);add(G.box,tc,[0,1.88,0],[.1,.2,.5]);h=2.1;break;
+      case'hood':add(G.sph,B,[0,1.42,-.09],[.49,.47,.46]);break;
+      case'ninja':add(G.sph,B,[0,1.42,-.07],[.48,.46,.45]);add(G.tor,tc,[0,1.52,0],[.43,.43,.6],[H,0,0]);break;
+      case'wizard':add(G.cyl,B,[0,1.7,0],[.62,.05,.62]);add(G.cone,B,[0,2.12,0],[.34,.8,.34]);h=2.6;break;
+    }
+    switch(c.wp){
+      case'shield':add(G.cyl,tc,[-.42,.7,.38],[.42,.1,.42],[H,0,0]);add(G.cyl,METAL,[-.42,.7,.45],[.18,.06,.18],[H,0,0]);
+      case'sword':add(G.box,METAL,[.56,.95,.25],[.09,.75,.14]);add(G.box,WOOD,[.56,.58,.25],[.3,.07,.16]);break;
+      case'dagger':add(G.box,METAL,[.56,.78,.3],[.07,.46,.12]);add(G.box,METAL,[-.56,.78,.3],[.07,.46,.12]);break;
+      case'bow':add(G.tor,WOOD,[.52,.8,.3],[.4,.4,.5],[0,H,0]);break;
+      case'sling':add(G.cyl,WOOD,[.54,.75,.2],[.05,.5,.05]);add(G.sph,B,[.54,1.08,.2],[.13,.13,.13]);break;
+      case'staff':add(G.cyl,WOOD,[.56,.9,.2],[.05,1.5,.05]);ud.spin=add(G.ico,c.fx.c,[.56,1.78,.2],[.18,.18,.18]);break;
+    }break;}
+   case'mole':
+    add(G.sph,A,[0,.55,0],[.52,.55,.5]);add(G.sph,0xf5d7b5,[0,.45,.2],[.36,.36,.36]);add(G.sph,0xff8fa8,[0,.75,.5],[.1,.08,.1]);eyes(.9,.4,.16,.06);
+    add(G.sph,B,[0,1.0,0],[.4,.26,.4]);add(G.tor,tc,[0,.32,0],[.5,.5,.6],[H,0,0]);
+    add(G.sph,INK,[.56,.55,.3],[.2,.2,.2]);add(G.cyl,0xff5a3c,[.56,.8,.3],[.03,.14,.03]);h=1.6;break;
+   case'bug':
+    add(G.sph,A,[0,.45,0],[.34,.32,.44]);add(G.tor,B,[0,.45,-.05],[.33,.33,.6]);add(G.cone,B,[0,.45,-.5],[.08,.2,.08],[-H,0,0]);eyes(.52,.38,.13,.07);
+    ud.wings=[add(G.sph,0xffffff,[-.3,.8,-.05],[.3,.03,.18]),add(G.sph,0xffffff,[.3,.8,-.05],[.3,.03,.18])];
+    add(G.sph,tc,[0,.82,.2],[.1,.1,.1]);h=1.3;break;
+   case'whale':
+    add(G.sph,A,[0,.7,0],[.7,.55,.95]);add(G.sph,B,[0,.52,.1],[.6,.42,.8]);add(G.sph,INK,[-.5,.82,.6],[.07,.07,.07]);add(G.sph,INK,[.5,.82,.6],[.07,.07,.07]);
+    add(G.cone,A,[-.2,.85,-1.05],[.2,.5,.08],[-1.1,0,.4]);add(G.cone,A,[.2,.85,-1.05],[.2,.5,.08],[-1.1,0,-.4]);
+    ud.wings=[add(G.sph,A,[-.74,.6,.1],[.3,.05,.2]),add(G.sph,A,[.74,.6,.1],[.3,.05,.2])];
+    add(G.sph,0xffffff,[-.35,.12,.2],[.3,.22,.3]);add(G.sph,0xffffff,[.3,.1,-.1],[.34,.24,.34]);add(G.sph,0xffffff,[0,.08,.45],[.26,.2,.26]);
+    add(G.tor,tc,[0,.75,-.72],[.32,.32,.7]);h=1.7;break;
+   case'giant':
+    add(G.cap,A,[0,.85,0],[1.25,1.0,1.0]);add(G.sph,A,[0,1.85,0],[.4,.38,.38]);eyes(1.9,.34,.14,.06);
+    add(G.sph,B,[-.9,.7,.25],[.4,.4,.4]);add(G.sph,B,[.9,.7,.25],[.4,.4,.4]);
+    add(G.tor,tc,[0,.6,0],[.63,.63,1],[H,0,0]);add(G.box,B,[0,2.22,0],[.5,.14,.5]);h=2.6;break;
+   case'rhino':
+    add(G.cap,A,[0,.7,-.1],[1,1,1],[H,0,0]);add(G.sph,A,[0,.75,.8],[.42,.4,.45]);add(G.cone,B,[0,.98,1.2],[.12,.45,.12],[.5,0,0]);
+    add(G.sph,INK,[-.26,.9,1.05],[.06,.06,.06]);add(G.sph,INK,[.26,.9,1.05],[.06,.06,.06]);
+    for(const x of[-.3,.3])for(const z of[-.5,.4])add(G.cyl,0x7d8a9c,[x,.2,z],[.14,.4,.14]);
+    add(G.box,tc,[0,1.22,-.1],[.6,.12,.7]);h=1.8;break;
+   case'kite':
+    add(G.sph,A,[0,1.55,0],[.75,.85,.75]);add(G.tor,B,[0,1.55,0],[.76,.76,.7],[H,0,0]);add(G.box,WOOD,[0,.3,0],[.55,.4,.55]);
+    add(G.cyl,WOOD,[-.25,.7,0],[.03,.5,.03]);add(G.cyl,WOOD,[.25,.7,0],[.03,.5,.03]);
+    add(G.cone,0xffc93c,[0,.75,0],[.14,.3,.14]);add(G.cone,tc,[0,2.6,0],[.2,.4,.2]);eyes(1.6,.72,.2,.07);h=3;break;
+   case'treant':
+    add(G.cyl,A,[0,.7,0],[.5,1.4,.5]);add(G.sph,B,[0,1.75,0],[.85,.7,.85]);add(G.sph,0x58d46a,[-.5,1.5,.2],[.5,.42,.5]);add(G.sph,0x58d46a,[.5,1.55,-.1],[.5,.42,.5]);
+    add(G.sph,0xffe066,[-.18,.95,.47],[.08,.1,.05]);add(G.sph,0xffe066,[.18,.95,.47],[.08,.1,.05]);
+    add(G.cyl,A,[-.7,.8,.1],[.13,.8,.13],[0,0,.7]);add(G.cyl,A,[.7,.8,.1],[.13,.8,.13],[0,0,-.7]);
+    add(G.tor,tc,[0,.3,0],[.52,.52,.9],[H,0,0]);h=2.6;break;
+   case'drake':
+    add(G.sph,A,[0,.75,0],[.65,.55,.9]);add(G.sph,B,[0,.6,.1],[.5,.4,.7]);
+    for(const p of[[-.5,1.15,.75],[0,1.4,.9],[.5,1.15,.75]]){const x=p[0],y=p[1],z=p[2];
+      add(G.cyl,A,[x*.6,(y+.75)/2,z*.7],[.13,.6,.13],[.6,0,-x*.6]);add(G.sph,A,[x,y,z],[.28,.25,.3]);add(G.cone,B,[x,y+.28,z-.05],[.08,.2,.08]);
+      add(G.sph,INK,[x-.1,y+.05,z+.26],[.05,.05,.05]);add(G.sph,INK,[x+.1,y+.05,z+.26],[.05,.05,.05]);}
+    ud.wings=[add(G.cone,B,[-.95,.95,-.1],[.6,.9,.06],[0,0,1.2]),add(G.cone,B,[.95,.95,-.1],[.6,.9,.06],[0,0,-1.2])];
+    add(G.cone,A,[0,.7,-1.15],[.2,.8,.2],[-H,0,0]);add(G.tor,tc,[0,.75,-.55],[.46,.46,.8]);h=2.1;break;
+   // ---- 建築 ----
+   case'wall':flag();for(let i=-1;i<=1;i++){add(G.box,A,[i*.6,.5,0],[.56,.9,.5]);add(G.cone,B,[i*.6,1.12,0],[.14,.35,.14]);add(G.cone,B,[i*.6,.6,.34],[.1,.3,.1],[H,0,0]);add(G.cone,B,[i*.6,.6,-.34],[.1,.3,.1],[-H,0,0]);}h=1.8;break;
+   case'turret':{flag();add(G.cyl,STONE,[0,.4,0],[.65,.6,.65]);const t=new THREE.Group();t.position.y=.9;b.add(t);
+    t.add(mk(G.sph,A,[0,0,0],[.5,.4,.5]),mk(G.cyl,B,[0,.05,.5],[.13,.8,.13],[H,0,0]));ud.aim=t;h=1.9;break;}
+   case'ballista':{flag();add(G.cyl,STONE,[0,.5,0],[.5,.9,.5]);const t=new THREE.Group();t.position.y=1.15;b.add(t);
+    t.add(mk(G.box,WOOD,[0,0,.1],[.14,.12,1.1]),mk(G.tor,A,[0,0,.4],[.6,.6,.6],[H,0,0]),mk(G.oct,B,[0,.32,0],[.2,.2,.2]));ud.aim=t;h=2.1;break;}
+   case'hut':flag();add(G.cyl,STONE,[0,.4,0],[.5,.7,.5]);add(G.sph,A,[0,.95,0],[.9,.6,.9]);
+    add(G.sph,B,[.4,1.32,.35],[.15,.1,.15]);add(G.sph,B,[-.45,1.22,.3],[.13,.09,.13]);add(G.sph,B,[0,1.52,-.1],[.16,.1,.16]);add(G.box,WOOD,[0,.3,.48],[.26,.45,.08]);h=2.1;break;
+   case'well':flag();add(G.cyl,METAL,[0,.3,0],[.7,.5,.7]);add(G.cyl,A,[0,.56,0],[.56,.04,.56]);add(G.cyl,WOOD,[-.55,.9,0],[.05,1.2,.05]);add(G.cyl,WOOD,[.55,.9,0],[.05,1.2,.05]);
+    add(G.cone,tc,[0,1.75,0],[.85,.55,.85]);ud.spin=add(G.oct,0xffe066,[0,1.0,0],[.18,.18,.18]);h=2.4;break;
+   case'pylon':flag();add(G.cyl,METAL,[0,.9,0],[.16,1.7,.16]);add(G.tor,A,[0,.8,0],[.36,.36,.9],[H,0,0]);add(G.tor,A,[0,1.25,0],[.28,.28,.9],[H,0,0]);
+    ud.spin=add(G.ico,B,[0,1.95,0],[.3,.3,.3]);h=2.6;break;
+   case'hive':flag();add(G.sph,A,[0,.45,0],[.7,.4,.7]);add(G.sph,0xffd23f,[0,.95,0],[.6,.36,.6]);add(G.sph,A,[0,1.4,0],[.42,.3,.42]);add(G.sph,B,[0,.5,.62],[.18,.18,.1]);h=2.1;break;
+   case'mortar':flag();add(G.cyl,B,[0,.3,0],[.8,.5,.8]);add(G.cyl,A,[0,.9,.15],[.42,1.0,.42],[.6,0,0]);add(G.tor,0xffc93c,[0,1.3,.43],[.42,.42,.8],[.6+H,0,0]);h=2.1;break;
+  }
+  const s=(c.type==='troop'?.82:1)*c.size;b.scale.setScalar(s);ud.s=s;ud.h=h*s;
+  const d=new THREE.Mesh(G.circ,bmat(tc,.5));d.scale.setScalar(c.r*1.2+.12);d.position.y=.035;root.add(d);ud.disc=d;
+  root.userData=ud;return root;
+}
+function buildTower(team,king){
+  const root=new THREE.Group(),b=new THREE.Group();root.add(b);const tc=teamCol(team),H=Math.PI/2;
+  const add=(...a)=>{const m=mk(...a);b.add(m);return m;};let cr,h;
+  if(king){
+    add(G.box,STONE,[0,.7,0],[3.2,1.4,3.0]);
+    for(const sx of[-1,1])for(const sz of[-1,1]){add(G.cyl,0xf2dca6,[sx*1.5,1.0,sz*1.4],[.4,2.0,.4]);add(G.cone,tc,[sx*1.5,2.35,sz*1.4],[.52,.7,.52]);}
+    add(G.cyl,STONE,[0,1.9,0],[1.0,1.2,1.0]);add(G.tor,0xffc93c,[0,2.6,0],[1.0,1.0,1.4],[H,0,0]);
+    add(G.box,tc,[0,.75,team===0?-1.52:1.52],[.9,1.0,.06]);cr=add(G.oct,tc,[0,3.6,0],[.6,.9,.6]);h=4.7;
+  }else{
+    add(G.cyl,STONE,[0,.8,0],[1.05,1.6,1.05]);add(G.tor,tc,[0,.9,0],[1.07,1.07,1.3],[H,0,0]);add(G.cyl,0xf2dca6,[0,1.75,0],[1.25,.35,1.25]);
+    for(let i=0;i<6;i++){const a=i/6*Math.PI*2;add(G.box,STONE,[Math.cos(a)*1.1,2.05,Math.sin(a)*1.1],[.3,.3,.3]);}
+    cr=add(G.oct,tc,[0,2.9,0],[.42,.65,.42]);h=3.8;
+  }
+  root.userData={body:b,s:1,h,spin:cr};return root;
+}
+function makeBar(w,team){
+  const sp=(c,op)=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({color:c,opacity:op,transparent:op<1,depthTest:false,depthWrite:false}));s.renderOrder=10;return s;};
+  const bg=sp(0x22304a,.85),fill=sp(team===0?CONFIG.COL.meBar:CONFIG.COL.foeBar,1);fill.renderOrder=11;fill.center.set(0,.5);
+  const hgt=w>1.5?.32:.2;bg.scale.set(w+.1,hgt+.1,1);fill.scale.set(w,hgt,1);scene.add(bg,fill);return{bg,fill,w,hgt};
+}
+function freeBar(b){if(!b)return;scene.remove(b.bg,b.fill);b.bg.material.dispose();b.fill.material.dispose();}
+
+/* ---------- 卡牌縮圖：直接把 3D 模型渲染成圖示（與戰場造型一致）---------- */
+function makeThumbs(){
+  try{
+    const ts=new THREE.Scene();ts.add(new THREE.HemisphereLight(0xffffff,0xfff0d0,1.9));
+    const dl=new THREE.DirectionalLight(0xffffff,2.0);dl.position.set(3,6,5);ts.add(dl);
+    const cam=new THREE.PerspectiveCamera(30,1,.1,100),box=new THREE.Box3(),c=new THREE.Vector3(),sz=new THREE.Vector3();
+    const se=renderer.shadowMap.enabled;renderer.shadowMap.enabled=false;
+    renderer.setPixelRatio(1);renderer.setSize(128,128,false);
+    for(const card of CARDS){if(card.type==='spell')continue;
+      const m=buildModel(card,0);m.userData.disc.visible=false;m.rotation.y=.55;ts.add(m);m.updateMatrixWorld(true);
+      box.setFromObject(m);box.getCenter(c);box.getSize(sz);
+      const R=Math.max(sz.x,sz.y,sz.z)*.5+.1,d=R/Math.tan(15*DEG)*1.02;
+      cam.position.set(c.x,c.y+d*.32,c.z+d);cam.lookAt(c);
+      renderer.render(ts,cam);card.img=glc.toDataURL('image/png');ts.remove(m);}
+    renderer.shadowMap.enabled=se;
+  }catch(e){console.warn('thumb fail',e);}
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+}
+function iconHTML(c){
+  if(c.img)return '<div class="ic"><img alt="" draggable="false" src="'+c.img+'"></div>';
+  const col=c.type==='spell'?c.fx.c:c.col[0];
+  return '<div class="ic"><span class="em" style="background:'+hex(col)+'">'+c.em+'</span></div>';
+}
+
+/* ---------- 鏡頭：2.5D 斜俯視，自動適配安全區與 HUD ---------- */
+function fitCamera(){
+  const W=stage.clientWidth||360,H=stage.clientHeight||640;V.W=W;V.H=H;
+  renderer.setSize(W,H,false);camera.aspect=W/H;camera.clearViewOffset();camera.updateProjectionMatrix();
+  const top=$('hudTop').getBoundingClientRect().height||84,bot=Math.max(($('hand').getBoundingClientRect().height||204)-20,0);
+  const usable=Math.max(.3,(H-top-bot)/H),A=CONFIG.ARENA,el=CONFIG.CAM.elev*DEG,v=new THREE.Vector3();
+  const pts=[[-A.HW-.9,0,-A.HL-.9],[A.HW+.9,0,-A.HL-.9],[-A.HW-.9,0,A.HL+.9],[A.HW+.9,0,A.HL+.9],[0,4.6,-CONFIG.POS.kingZ],[A.HW,3,-A.HL]];
+  const probe=d=>{camera.position.set(0,Math.sin(el)*d,Math.cos(el)*d);camera.lookAt(0,0,0);camera.updateMatrixWorld();
+    let xm=0,y0=9,y1=-9;for(const p of pts){v.set(p[0],p[1],p[2]).project(camera);xm=Math.max(xm,Math.abs(v.x));y0=Math.min(y0,v.y);y1=Math.max(y1,v.y);}return[xm,y0,y1];};
+  let lo=12,hi=220;
+  for(let i=0;i<22;i++){const d=(lo+hi)/2,r=probe(d);if(r[0]<=.985&&(r[2]-r[1])/2<=usable*.985)hi=d;else lo=d;}
+  const r=probe(hi);V.fitD=hi;V.offY=(bot-top)/2-(r[2]+r[1])/2*H/2;
+}
+function updateCamera(dt){
+  const inMatch=S.screen==='match'||S.screen==='result';
+  V.mix+=((inMatch?1:0)-V.mix)*Math.min(1,dt*3.2);
+  const m=V.mix,t=V.t,el=lerp(33,CONFIG.CAM.elev,m)*DEG,d=lerp(V.fitD*.6,V.fitD,m);
+  // 訪客（1 隊）視角翻轉 180°：自己基地永遠在畫面下方，否則訪客要在遠端小半場操作
+  const yawBase=myTeam()===1?Math.PI*m:0;
+  const yaw=yawBase+(1-m)*(t*.12)+m*Math.sin(t*.25)*.02,tx=m*Math.sin(t*.3)*CONFIG.CAM.sway;
+  V.shake*=Math.pow(.004,dt);const sh=V.shake;
+  camera.position.set(tx+Math.sin(yaw)*Math.cos(el)*d+rnd(-sh,sh),Math.sin(el)*d+rnd(-sh,sh),Math.cos(yaw)*Math.cos(el)*d);
+  camera.lookAt(tx,(1-m)*1.5,0);
+  camera.setViewOffset(V.W,V.H,0,V.offY*m,V.W,V.H);
+  for(let i=0;i<V.waves.length;i++){const w=V.waves[i];w.position.x+=dt*.5;if(w.position.x>9.2)w.position.x=-9.2;}
+}
+let _pl=null,_v2=null,_hit=null; // 延遲建立：避免 CDN 失敗時頂層就拋錯
+function groundAt(cx,cy){if(!_pl){_pl=new THREE.Plane(new THREE.Vector3(0,1,0),0);_v2=new THREE.Vector2();_hit=new THREE.Vector3();}
+  const r=glc.getBoundingClientRect();_v2.set((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1);
+  raycaster.setFromCamera(_v2,camera);return raycaster.ray.intersectPlane(_pl,_hit)?{x:_hit.x,z:_hit.z}:null;}
+/* =====================================================================
+   FX —— 粒子池(InstancedMesh) / 衝擊波環池 / 投射物池 / 範圍預警
+   以飽和純色小方塊為主，不使用加色混合，避免過曝泛白
+   ===================================================================== */
+const FX={n:0,p:[],rings:[],projs:[],
+  init(){
+    const N=CONFIG.FX.PARTICLES;
+    this.im=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial({color:0xffffff}),N);
+    this.im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);this.im.frustumCulled=false;
+    this.col=new THREE.Color();this.d=new THREE.Object3D();this.d.scale.setScalar(0);this.d.updateMatrix();
+    for(let i=0;i<N;i++){this.p.push({on:false,life:0,max:1,x:0,y:0,z:0,vx:0,vy:0,vz:0,s:.1,rx:0,ry:0});this.im.setMatrixAt(i,this.d.matrix);this.im.setColorAt(i,this.col.set(0xffffff));}
+    scene.add(this.im);
+    for(let i=0;i<CONFIG.FX.RINGS;i++){const m=new THREE.Mesh(G.ring,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));m.visible=false;m.renderOrder=5;scene.add(m);this.rings.push({m,t:9,T:1,r0:0,r1:1});}
+    for(let i=0;i<CONFIG.FX.PROJ;i++){const m=new THREE.Mesh(G.sph,new THREE.MeshBasicMaterial({color:0xffffff}));m.visible=false;scene.add(m);this.projs.push({m,used:false});}
+  },
+  burst(x,y,z,color,n,spd,size,up){
+    const N=this.p.length;this.col.set(color);
+    for(let k=0;k<n;k++){const i=this.n;this.n=(i+1)%N;const p=this.p[i],a=Math.random()*6.283,e=Math.random(),v=spd*(.4+Math.random()*.6);
+      p.on=true;p.x=x;p.y=y;p.z=z;p.vx=Math.cos(a)*v*(1-e*.5);p.vz=Math.sin(a)*v*(1-e*.5);p.vy=(up||0)+v*e*1.1;
+      p.life=p.max=.4+Math.random()*.45;p.s=size*(.6+Math.random()*.8);p.rx=Math.random()*6;p.ry=Math.random()*6;this.im.setColorAt(i,this.col);}
+    this.im.instanceColor.needsUpdate=true;
+  },
+  ring(x,z,color,r0,r1,T,y){
+    let best=this.rings[0];for(const r of this.rings){if(r.t>=r.T){best=r;break;}if(r.t/r.T>best.t/best.T)best=r;}
+    best.t=0;best.T=T;best.r0=r0;best.r1=r1;best.m.material.color.set(color);best.m.position.set(x,y||.08,z);best.m.visible=true;
+  },
+  telegraph(x,z,r,color){const g=new THREE.Group(),d=new THREE.Mesh(G.circ,bmat(color,.3)),rg=new THREE.Mesh(G.ring,bmat(color,.95));
+    d.scale.setScalar(r);rg.scale.setScalar(r);g.add(d,rg);g.position.set(x,.06,z);scene.add(g);return g;},
+  untel(g){if(g)scene.remove(g);},
+  getProj(color,size){for(const s of this.projs)if(!s.used){s.used=true;s.m.visible=true;s.m.material.color.set(color);s.m.scale.setScalar(size);return s;}return null;},
+  freeProj(s){if(s){s.used=false;s.m.visible=false;}},
+  update(dt){
+    const d=this.d;let ch=false;
+    for(let i=0;i<this.p.length;i++){const p=this.p[i];if(!p.on)continue;ch=true;p.life-=dt;
+      if(p.life<=0){p.on=false;d.scale.setScalar(0);d.updateMatrix();this.im.setMatrixAt(i,d.matrix);continue;}
+      p.vy-=11*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;if(p.y<.06){p.y=.06;p.vy*=-.4;p.vx*=.7;p.vz*=.7;}
+      const k=p.life/p.max;d.position.set(p.x,p.y,p.z);d.rotation.set(p.rx+p.life*5,p.ry+p.life*4,0);d.scale.setScalar(p.s*(.25+.75*k));d.updateMatrix();this.im.setMatrixAt(i,d.matrix);}
+    if(ch)this.im.instanceMatrix.needsUpdate=true;
+    for(const r of this.rings){if(r.t>=r.T)continue;r.t+=dt;const k=Math.min(1,r.t/r.T),e=1-(1-k)*(1-k),s=lerp(r.r0,r.r1,e);
+      r.m.scale.set(s,1,s);r.m.material.opacity=(1-k*k)*.9;if(k>=1)r.m.visible=false;}
+  }
+};
+
+/* =====================================================================
+   MATCH —— 對戰模擬（隊伍 0 = 玩家在 +Z；隊伍 1 = AI 在 -Z）
+   ===================================================================== */
+const M={running:false,ents:[],projs:[],spells:[],areas:[],pend:[],ruins:[],teams:[],towers:[],time:0,phase:'idle',uid:1,result:null,fastShown:false};
+const side=t=>t===0?1:-1;
+function myTeam(){const cs=M.ctrls||[];const T=cs[M.local];return T?T.team:0;}
+function foeTeam(){return 1-myTeam();}
+function makeSeededRng(seed){let s=(seed>>>0)||1;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
+const fxCol=e=>e.s.fx?e.s.fx.c:teamCol(e.team);
+const tgtY=t=>(t.fly?CONFIG.MATCH.FLY_H:0)+Math.min(1.2,(t.mesh.userData.h||1)*.5);
+function newTeam(deck,runes,team,isAI,skill,rngFn){
+  const R=rngFn||Math.random;
+  const q=deck.slice();for(let i=q.length-1;i>0;i--){const j=Math.floor(R()*(i+1));const t=q[i];q[i]=q[j];q[j]=t;}
+  return{team:team|0,isAI:!!isAI,skill:skill||'hard',runes,cap:CONFIG.MATCH.CAP,elixir:CONFIG.MATCH.START,regen:0,hand:q.splice(0,4),next:q.shift(),queue:q,spent:0,dmg:0,runeState:{capT:0,capDone:false,spellN:0,buildN:0,mendOn:false,overlordOn:false,vanguardOn:false},ai:{t:0.4+R()*0.8,gap:0,lane:R()<.5?-1:1,laneT:0}};
+}
+function effCostCtrl(T,c){return costWith(c,T.runes,T.runeState);}
+function effCost(t,c){const T=M.ctrls.find(x=>x.team===t&&!x.isAI)||M.ctrls.find(x=>x.team===t)||M.ctrls[t];return costWith(c,T.runes,T.runeState);}
+function localCtrl(){return M.ctrls[M.local];}
+function addEnt(e){
+  e.id=M.uid++;e.tgt=null;e.retgt=((e.id*73)%100)/100*.3;e.slowT=0;e.slowF=0;e.stunT=0;e.hasteT=0;e.kb=0;e.atkA=0;e.flash=0;e.moving=false;e.dead=false;e.pz=e.z;e.pop=e.pop||0;
+  e.mesh.position.set(e.x,0,e.z);scene.add(e.mesh);M.ents.push(e);return e;
+}
+function makeTower(team,king,x,z){
+  const s=king?CONFIG.TOWER.king:CONFIG.TOWER.wing;
+  return addEnt({kind:'tower',team,s,isKing:king,awake:!king,x,z,r:s.r,hp:s.hp,maxHp:s.hp,fly:false,mesh:buildTower(team,king),bar:makeBar(king?2.6:2.0,team),rot:0,cd:.5});
+}
+function clearField(){
+  for(const e of M.ents){scene.remove(e.mesh);freeBar(e.bar);}
+  for(const m of M.ruins)scene.remove(m);
+  for(const p of M.projs)FX.freeProj(p.sl);
+  for(const s of M.spells){FX.untel(s.tel);FX.freeProj(s.drop);}
+  for(const a of M.areas)FX.untel(a.tel);
+  M.ents=[];M.ruins=[];M.projs=[];M.spells=[];M.areas=[];M.pend=[];
+}
+function setupField(){
+  clearField();const P=CONFIG.POS;M.towers=[];
+  for(const t of[0,1]){const s=side(t);M.towers[t]={king:makeTower(t,true,0,s*P.kingZ),left:makeTower(t,false,-P.wingX,s*P.wingZ),right:makeTower(t,false,P.wingX,s*P.wingZ)};}
+}
+function startMatch(){
+  // 單人：玩家 vs 指定難度 AI
+  const sk=S.mode==='easy'?'easy':'hard';
+  const rng=Math.random;
+  M.ctrls=[newTeam(S.deck,S.runes.slice(),0,false,undefined,rng),newTeam(aiDeck(rng),aiRunes(rng),1,true,sk,rng)];
+  M.local=0;M.teams=M.ctrls; // 相容舊引用
+  setupField();M.time=CONFIG.MATCH.TIME;M.phase='play';M.result=null;M.fastShown=false;M.running=true;M.net=false;
+}
+function startNetMatch(v){
+  if(M.running||!v)return;
+  const ps=v.players||{};
+  const ids=Object.keys(ps);
+  if(ids.length<2)return;
+  ids.sort((a,b)=>(a===v.host?-1:b===v.host?1:a<b?-1:1));
+  const mySlot=ids.indexOf(S.pid);
+  if(mySlot<0)return;
+  // 關鍵修復：雙方必須用同一個 seed 洗牌，否則各自 Math.random 洗牌會讓手牌/牌序不同步，對方出牌時本地因「不在手牌中」被丟棄。
+  const rng=makeSeededRng(v.seed!=null?v.seed:1);
+  if(v.mode==='duel'){
+    // 好友切磋 1v1：ids[0]=host team0, ids[1]=guest team1
+    const a=ps[ids[0]],b=ps[ids[1]];
+    M.ctrls=[
+      newTeam(a.deck||S.deck,a.runes||S.runes,0,false,undefined,rng),
+      newTeam(b.deck||S.deck,b.runes||S.runes,1,false,undefined,rng)
+    ];
+    M.local=mySlot;M.teams=M.ctrls;M.net=true;
+  }else{
+    // 3v3：兩位玩家 + 1 AI 隊友 vs 3 頂級 AI；塔仍兩邊各 3
+    const a=ps[ids[0]],b=ps[ids[1]];
+    M.ctrls=[
+      newTeam(a.deck||S.deck,a.runes||S.runes,0,false,undefined,rng),
+      newTeam(b.deck||S.deck,b.runes||S.runes,0,false,undefined,rng),
+      newTeam(aiDeck(rng),aiRunes(rng),0,true,'hard',rng),
+      newTeam(aiDeck(rng),aiRunes(rng),1,true,'top',rng),
+      newTeam(aiDeck(rng),aiRunes(rng),1,true,'top',rng),
+      newTeam(aiDeck(rng),aiRunes(rng),1,true,'top',rng)
+    ];
+    M.local=mySlot;M.teams=[M.ctrls[0],M.ctrls[3]];M.net=true;
+  }
+  setupField();M.time=CONFIG.MATCH.TIME;M.phase='play';M.result=null;M.fastShown=false;M.running=true;
+}
+function spawnUnit(team,c,x,z){
+  const m=buildModel(c,team),rot=team===0?Math.PI:0;m.userData.body.rotation.y=rot;
+  let s=c,shield=0;
+  const T=M.ctrls&&M.ctrls.find(t=>t.team===team&&t.runeState&&t.runeState.vanguardOn);
+  if(T){s=Object.assign({},c,{range:c.range+1});shield=1;}
+  return addEnt({kind:'unit',team,s,x,z,r:c.r,hp:c.hp,maxHp:c.hp,fly:c.fly,mesh:m,bar:makeBar(c.r>.6?1.5:1.0,team),rot,first:true,moveT:0,cd:.5,pop:1,shield});
+}
+function spawnBuilding(team,c,x,z){
+  return addEnt({kind:'building',team,s:c,x,z,r:c.r,hp:c.hp,maxHp:c.hp,fly:false,mesh:buildModel(c,team),bar:makeBar(1.5,team),spT:c.spawn?c.spawn.every:0,wellT:c.well||0,spawnN:0,cd:.6,rot:0,pop:1});
+}
+function countUnits(t){let n=0;for(const e of M.ents)if(e.team===t&&e.kind==='unit'&&!e.dead)n++;return n;}
+
+/* ---------- 部署：己方半場 = 河岸外側 0.6 格到底線；法術全場可放 ---------- */
+function deployCheck(team,c,x,z){
+  const A=CONFIG.ARENA;
+  if(Math.abs(x)>A.HW-.3||Math.abs(z)>A.HL-.3)return'超出戰場範圍';
+  if(c.type==='spell')return'';
+  if(z*side(team)<A.RIVER+CONFIG.MATCH.DEPLOY_MARGIN)return'只能部署在己方半場';
+  const need=c.type==='building'?c.r:.3;
+  for(const e of M.ents){if(e.dead||e.kind==='unit')continue;if(Math.hypot(e.x-x,e.z-z)<e.r+need)return'此處已被佔用';}
+  if(c.type==='building')for(const p of M.pend)if(p.c.type==='building'&&Math.hypot(p.x-x,p.z-z)<p.c.r+c.r)return'此處已被佔用';
+  if(c.type==='troop'&&countUnits(team)+c.count>CONFIG.MATCH.MAX_UNITS)return'場上單位已達上限';
+  return'';
+}
+function deploy(team,c,x,z){ // 相容：依隊伍找可用控制器
+  let ci=M.ctrls.findIndex(t=>t.team===team&&t.hand.indexOf(c.id)>=0);
+  if(ci<0)ci=M.ctrls.findIndex(t=>t.team===team);
+  return deployCtrl(ci,c,x,z);
+}
+function deployCtrl(ci,c,x,z){ // 回傳 '' 表示成功，否則為失敗原因
+  if(!M.running)return'對局已結束';
+  const T=M.ctrls[ci];if(!T)return'無效控制器';
+  const team=T.team,cost=effCostCtrl(T,c),i=T.hand.indexOf(c.id);
+  if(i<0)return'不在手牌中';
+  if(T.elixir<cost)return'星能不足';
+  const why=deployCheck(team,c,x,z);if(why)return why;
+  T.elixir-=cost;T.spent+=cost;T.hand[i]=T.next;T.queue.push(c.id);T.next=T.queue.shift();
+  if(c.type==='spell')T.runeState.spellN++;else if(c.type==='building')T.runeState.buildN++;
+  const D=CONFIG.MATCH.DEPLOY_DELAY;
+  if(c.type==='spell'){
+    const sp={c,team,x,z,t:c.delay,T:c.delay,tel:FX.telegraph(x,z,c.rad,c.fx.c),drop:null};
+    if(c.dmg&&c.delay>=.8)sp.drop=FX.getProj(c.fx.c,.3+c.rad*.14);
+    M.spells.push(sp);sfx('spell');
+  }else{
+    M.pend.push({c,team,x,z,t:D});
+    FX.ring(x,z,teamCol(team),c.r*2+1.4,.3,D);FX.ring(x,z,c.fx.c,c.r*2+.8,.2,D);FX.burst(x,.2,z,c.fx.c,8,2,.14,5);sfx('deploy');
+  }
+  if(M.net&&(ci===M.local||(S.isHost&&T.isAI)))netPushAction({type:'deploy',ci,id:c.id,x,z});
+  return'';
+}
+function materialize(p){
+  const c=p.c;
+  if(c.type==='troop'){for(let i=0;i<c.count;i++){const a=i/c.count*6.283+.5,rr=c.count>1?.55:0;
+    if(countUnits(p.team)<CONFIG.MATCH.MAX_UNITS)spawnUnit(p.team,c,p.x+Math.cos(a)*rr,p.z+Math.sin(a)*rr);}}
+  else spawnBuilding(p.team,c,p.x,p.z);
+  FX.ring(p.x,p.z,c.fx.c,.3,c.r*2+1.2,.4);FX.burst(p.x,.4,p.z,c.fx.c,12,4,.18,3);FX.burst(p.x,.3,p.z,teamCol(p.team),6,3,.14,2);
+}
+
+/* ---------- 尋敵 / 路徑（地面單位必須過橋）---------- */
+function edge(a,o){return Math.hypot(a.x-o.x,a.z-o.z)-o.r;}
+function valid(a,o){if(o.fly&&a.s.targets!=='both')return false;if(a.s.pref==='building'&&o.kind==='unit')return false;return true;}
+function findTarget(e){
+  const s=e.s,cur=e.tgt,minR=s.minRange||0;
+  if(cur&&!cur.dead){const d=edge(e,cur);if(d<=s.range+.4&&d>=minR-.4)return cur;}
+  const isU=e.kind==='unit',sight=isU?Math.max(5.5,s.range+1.5):s.range;
+  let best=null,bd=1e9,tw=null,td=1e9;
+  for(const o of M.ents){if(o.team===e.team||o.dead||!valid(e,o))continue;const d=edge(e,o);
+    if(d<=sight&&d>=minR&&d<bd){bd=d;best=o;}
+    if(isU&&o.kind==='tower'&&d<td){td=d;tw=o;}}
+  return best||tw;
+}
+function steer(e,tx,tz){
+  if(e.fly)return[tx,tz];
+  const A=CONFIG.ARENA,RH=A.RIVER,su=e.z>RH?1:e.z<-RH?-1:0,st=tz>RH?1:tz<-RH?-1:0,w=A.BRIDGE_HW-.45;
+  if(su===st)return[tx,tz];
+  if(su===0){if(st===0)return[tx,tz];const bx=e.x>=0?A.BRIDGE_X:-A.BRIDGE_X;return[clamp(e.x,bx-w,bx+w),st*(RH+.6)];}
+  const cl=-A.BRIDGE_X,cr=A.BRIDGE_X,bx=(Math.abs(e.x-cl)+Math.abs(tx-cl)<=Math.abs(e.x-cr)+Math.abs(tx-cr))?cl:cr,ex=clamp(e.x,bx-w,bx+w);
+  if(Math.abs(e.x-ex)>.05)return[ex,su*(RH+.25)];
+  return[ex,-su*(RH+.6)];
+}
+function constrain(e){
+  const A=CONFIG.ARENA;e.x=clamp(e.x,-A.HW+.4,A.HW-.4);e.z=clamp(e.z,-A.HL+.4,A.HL-.4);
+  if(!e.fly&&Math.abs(e.z)<A.RIVER){const bx=e.x>=0?A.BRIDGE_X:-A.BRIDGE_X,w=A.BRIDGE_HW-.25;
+    if(Math.abs(e.x-bx)>w){if(Math.abs(e.pz)>=A.RIVER)e.z=Math.sign(e.pz)*A.RIVER;else e.x=clamp(e.x,bx-w,bx+w);}}
+  e.pz=e.z;
+}
+function separate(){
+  const E=M.ents,n=E.length;
+  for(let i=0;i<n;i++){const a=E[i];if(a.dead||a.kind!=='unit')continue;
+    for(let j=0;j<n;j++){if(i===j)continue;const b=E[j];if(b.dead)continue;
+      if(b.kind==='unit'){if(j<i||a.fly!==b.fly)continue;
+        const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz),m=(a.r+b.r)*.9;
+        if(d<m){const nx=d>1e-3?dx/d:Math.cos(a.id),nz=d>1e-3?dz/d:Math.sin(a.id),o=m-d,wa=b.r/(a.r+b.r);
+          a.x-=nx*o*wa;a.z-=nz*o*wa;b.x+=nx*o*(1-wa);b.z+=nz*o*(1-wa);}
+      }else if(!a.fly){const dx=a.x-b.x,dz=a.z-b.z,d=Math.hypot(dx,dz),m=a.r+b.r*.92;
+        if(d<m){const nx=d>1e-3?dx/d:1,nz=d>1e-3?dz/d:0;a.x=b.x+nx*m;a.z=b.z+nz*m;}}
+    }
+    constrain(a);
+  }
+}
+
+/* ---------- 攻擊 / 傷害 ---------- */
+function attack(e,t){
+  const s=e.s;let dmg=s.dmg;
+  if(s.sp==='first'&&e.first){dmg*=2;e.first=false;FX.ring(t.x,t.z,s.fx.c,.2,1.5,.3);}
+  if(s.sp==='charge'&&e.moveT>=2){dmg*=3;FX.ring(t.x,t.z,0xffffff,.2,1.7,.3);V.shake=Math.max(V.shake,.15);}
+  e.moveT=0;e.atkA=1;
+  if(s.range>1.6)shoot(e,t,dmg);
+  else{hit(e,t,dmg,t.x,t.z);if(t.s.thorns&&!e.dead){hurt(e,t.s.thorns,t.team);FX.burst(e.x,.8,e.z,0xffe066,3,2.5,.1);}}
+}
+function shoot(e,t,dmg){
+  const s=e.s,lob=!!s.lob,sl=FX.getProj(fxCol(e),lob?.32:(s.splash?.22:.15));
+  if(!sl){hit(e,t,dmg,t.x,t.z);return;}
+  const y0=(e.fly?CONFIG.MATCH.FLY_H:0)+(e.mesh.userData.h||1)*.7;
+  M.projs.push({sl,src:e,t,dmg,x:e.x,y:y0,z:e.z,sx:e.x,sy:y0,sz:e.z,tx:t.x,tz:t.z,ty:tgtY(t),lob,age:0,T:1.3,spd:15});
+}
+function updProj(p,dt){
+  if(p.lob){p.age+=dt;const k=Math.min(1,p.age/p.T);p.x=lerp(p.sx,p.tx,k);p.z=lerp(p.sz,p.tz,k);p.y=lerp(p.sy,.2,k)+Math.sin(k*Math.PI)*7;
+    if(k>=1){hit(p.src,null,p.dmg,p.tx,p.tz);FX.burst(p.tx,.3,p.tz,0xff7a3c,14,6,.22,2);V.shake=Math.max(V.shake,.25);sfx('boom');return true;}
+  }else{
+    if(p.t&&!p.t.dead){p.tx=p.t.x;p.tz=p.t.z;p.ty=tgtY(p.t);}
+    const dx=p.tx-p.x,dy=p.ty-p.y,dz=p.tz-p.z,L=Math.hypot(dx,dy,dz),st=p.spd*dt;
+    if(L<=st+.2){hit(p.src,p.t&&!p.t.dead?p.t:null,p.dmg,p.tx,p.tz,p.ty);return true;}
+    p.x+=dx/L*st;p.y+=dy/L*st;p.z+=dz/L*st;
+  }
+  p.sl.m.position.set(p.x,p.y,p.z);
+  if(Math.random()<.45)FX.burst(p.x,p.y,p.z,fxCol(p.src),1,.6,.1);
+  return false;
+}
+function hit(src,t,dmg,x,z,y){
+  const s=src.s,c=fxCol(src),fy=y!=null?y:(t?tgtY(t):.4);
+  const admg=o=>s.sp==='siege'&&(o.kind==='tower'||o.kind==='building')?Math.round(dmg*1.2):dmg;
+  if(s.splash>0){
+    for(const o of M.ents){if(o.dead||o.team===src.team)continue;if(o.fly&&s.targets!=='both')continue;
+      if(Math.hypot(o.x-x,o.z-z)-o.r<=s.splash){hurt(o,admg(o),src.team);if(s.slow&&o.kind==='unit'&&!o.dead){o.slowT=s.slowT;o.slowF=s.slow;}}}
+    FX.ring(x,z,c,.3,s.splash,.32);FX.burst(x,fy,z,c,8,4.5,.16,1);
+  }else if(t&&!t.dead){
+    hurt(t,admg(t),src.team);if(s.slow&&t.kind==='unit'&&!t.dead){t.slowT=s.slowT;t.slowF=s.slow;}
+    FX.burst(x,fy,z,c,4,3,.13,1);
+  }
+  sfx('hit');
+}
+function hurt(t,amt,srcTeam){
+  if(t.dead||amt<=0||!M.running)return;
+  if(t.shield>0){t.shield--;t.flash=.14;FX.burst(t.x,(t.fly?CONFIG.MATCH.FLY_H:0)+.8,t.z,0xffe066,6,3,.14,2);return;}
+  if(t.kind==='tower'&&!t.isKing&&(M.ctrls||M.teams).some(x=>x.team===t.team&&x.runeState&&x.runeState.mendOn))amt=Math.round(amt*(1-CONFIG.RUNE.mendRed));
+  if(t.kind==='tower'){if(t.isKing)t.awake=true;if(srcTeam!=null){const kt=(M.ctrls||M.teams).find(x=>x.team===srcTeam&&!x.isAI)||(M.ctrls||M.teams).find(x=>x.team===srcTeam);if(kt)kt.dmg+=Math.min(amt,t.hp);}}
+  t.hp-=amt;t.flash=.14;
+  if(t.hp<=0){t.hp=0;kill(t,srcTeam);}
+}
+function kill(e,srcTeam){
+  if(e.dead)return;e.dead=true;
+  if(e.kind==='tower'){
+    const c=teamCol(e.team);
+    FX.burst(e.x,1.5,e.z,c,40,9,.34,3);FX.burst(e.x,1,e.z,STONE,26,7,.3,2);FX.ring(e.x,e.z,c,.5,5.5,.7);FX.ring(e.x,e.z,0xffffff,.3,3.6,.5);V.shake=1;sfx('big');
+    M.towers[e.team].king.awake=true;
+    if(e.isKing)finish(1-e.team,'king');else{ banner((e.team===myTeam()?'我方':'敵方')+'翼塔被摧毀！');
+      for(const vt of (M.ctrls||M.teams)){if(vt.team===e.team&&vt.runes.includes('mend'))vt.runeState.mendOn=true;}
+      if(srcTeam!=null&&srcTeam!==e.team){for(const kt of (M.ctrls||M.teams)){if(kt.team!==srcTeam)continue;if(kt.runes.includes('overlord')&&!kt.runeState.overlordOn){kt.runeState.overlordOn=true;const kg=M.towers[srcTeam].king;kg.s=Object.assign({},kg.s,{range:CONFIG.RUNE.overlordRange});}if(kt.runes.includes('vanguard')&&!kt.runeState.vanguardOn)kt.runeState.vanguardOn=true;}} }
+  }else{
+    const c=fxCol(e);
+    FX.burst(e.x,e.fly?CONFIG.MATCH.FLY_H:.5,e.z,c,e.kind==='building'?18:10,5,.2,1.5);FX.ring(e.x,e.z,c,.2,e.r*2.4,.3);
+    if(e.kind==='building')sfx('boom');
+    if(e.s.sp==='seed'&&M.running)for(const dx of[-.7,0,.7])if(countUnits(e.team)<CONFIG.MATCH.MAX_UNITS)spawnUnit(e.team,CARD.acorn,e.x+dx,e.z);
+  }
+}
+
+/* ---------- 單位 / 建築 / 塔 更新 ---------- */
+function updUnit(e,dt){
+  const s=e.s;
+  if(e.kb){const st=Math.sign(e.kb)*Math.min(Math.abs(e.kb),16*dt);e.z+=st;e.kb-=st;if(Math.abs(e.kb)<.01)e.kb=0;}
+  if(e.stunT>0){e.stunT-=dt;e.moving=false;return;}
+  const mul=(e.slowT>0?1-e.slowF:1)*(e.hasteT>0?1.35:1);
+  if(e.slowT>0){e.slowT-=dt;if(Math.random()<dt*5)FX.burst(e.x,1,e.z,0x8ff0ff,1,1,.1,1);}
+  if(e.hasteT>0){e.hasteT-=dt;if(Math.random()<dt*6)FX.burst(e.x,.3,e.z,0xff8a3d,1,1.5,.1,3);}
+  e.cd-=dt*mul;e.retgt-=dt;
+  if(e.retgt<=0||!e.tgt||e.tgt.dead){e.tgt=findTarget(e);e.retgt=.3;}
+  const t=e.tgt;if(!t){e.moving=false;return;}
+  if(edge(e,t)<=s.range){e.moving=false;e.rot=Math.atan2(t.x-e.x,t.z-e.z);if(e.cd<=0){attack(e,t);e.cd=s.atk;}}
+  else{const w=steer(e,t.x,t.z);let dx=w[0]-e.x,dz=w[1]-e.z;const L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;const chargeMul=(s.sp==='charge'&&e.moveT>=2)?8:1;const v=s.speed*mul*chargeMul*dt;
+    e.x+=dx*v;e.z+=dz*v;e.rot=Math.atan2(dx,dz);e.moving=true;e.moveT+=dt;}
+}
+function updStatic(e,dt){
+  const s=e.s;
+  if(e.kind==='building'){
+    e.hp-=e.maxHp/s.life*dt;if(e.hp<=0){e.hp=0;kill(e);return;} // 建築生命隨持續時間均勻流失
+    if(s.spawn){e.spT-=dt;if(e.spT<=0){e.spT=s.spawn.every;const c=CARD[s.spawn.id];e.spawnN=(e.spawnN||0)+1;const off=(((e.spawnN-1)%5)-2)*.3;
+      for(let i=0;i<s.spawn.n;i++)if(countUnits(e.team)<CONFIG.MATCH.MAX_UNITS)spawnUnit(e.team,c,e.x+off,e.z-side(e.team)*(e.r+.5));
+      FX.ring(e.x,e.z,fxCol(e),.3,1.8,.4);}}
+    if(s.well){e.wellT-=dt;if(e.wellT<=0){e.wellT=s.well;const T=(M.ctrls||M.teams).find(t=>t.team===e.team)||M.teams[e.team];if(T&&T.elixir<T.cap)T.elixir=Math.min(T.cap,T.elixir+2);
+      FX.burst(e.x,1.4,e.z,0x12c7b2,10,3,.16,4);FX.ring(e.x,e.z,0x12c7b2,.3,1.9,.5);}}
+  }else if(e.isKing&&!e.awake)return;
+  if(!s.dmg)return;
+  e.cd-=dt;e.retgt-=dt;
+  if(e.retgt<=0||!e.tgt||e.tgt.dead){e.tgt=findTarget(e);e.retgt=.25;}
+  const t=e.tgt;if(!t)return;
+  const d=edge(e,t);if(d>s.range+.4){e.tgt=null;return;}
+  e.rot=Math.atan2(t.x-e.x,t.z-e.z);
+  if(e.cd<=0&&d<=s.range){attack(e,t);e.cd=s.atk;}
+}
+function land(sp){
+  const c=sp.c,col=c.fx.c,towerDmg=CONFIG.MATCH.SPELL_TOWER_DMG,rad=sp.rad!=null?sp.rad:c.rad;FX.untel(sp.tel);FX.freeProj(sp.drop);
+  FX.ring(sp.x,sp.z,col,.4,rad,.45);FX.ring(sp.x,sp.z,0xffffff,.2,rad*.7,.3);FX.burst(sp.x,.5,sp.z,col,Math.round(10+rad*8),5+rad*1.5,.24,2.5);
+  if(c.dmg>=300){FX.burst(sp.x,.5,sp.z,0xffe066,16,9,.2,4);V.shake=Math.max(V.shake,c.dmg>=500?.9:.5);sfx('big');}else sfx(c.dmg?'boom':'spell');
+  for(const o of M.ents){if(o.dead||Math.hypot(o.x-sp.x,o.z-sp.z)-o.r>rad)continue;
+    if(o.team!==sp.team){
+      if(c.dmg)hurt(o,o.kind==='tower'?towerDmg:c.dmg,sp.team);
+      if(o.dead||o.kind!=='unit')continue;
+      if(c.stun)o.stunT=Math.max(o.stunT,c.stun);
+      if(c.slow&&!c.dot){o.slowT=c.slowT;o.slowF=c.slow;}
+      if(c.knock)o.kb+=side(o.team)*c.knock;
+    }else if(c.haste&&o.kind==='unit'){o.hasteT=c.haste;FX.burst(o.x,1,o.z,col,3,2,.12,3);}
+  }
+  if(c.dur)M.areas.push({c,team:sp.team,x:sp.x,z:sp.z,t:c.dur,tick:0,tel:FX.telegraph(sp.x,sp.z,c.rad,col)});
+  if(c.secondRad!=null&&!sp.second)M.spells.push({c,team:sp.team,x:sp.x,z:sp.z,t:c.secondDelay,T:c.secondDelay,rad:c.secondRad,second:true,tel:FX.telegraph(sp.x,sp.z,c.secondRad,col),drop:FX.getProj(col,.3+c.secondRad*.14)});
+}
+function areaTick(a){
+  const c=a.c,towerDmg=CONFIG.MATCH.SPELL_TOWER_DMG;
+  for(const o of M.ents){if(o.dead||Math.hypot(o.x-a.x,o.z-a.z)-o.r>c.rad)continue;
+    if(c.heal&&o.team===a.team&&o.kind==='unit'&&o.hp<o.maxHp){o.hp=Math.min(o.maxHp,o.hp+c.heal);FX.burst(o.x,1.2,o.z,c.fx.c,2,1.5,.12,3);}
+    if(c.dot&&o.team!==a.team){hurt(o,o.kind==='tower'?towerDmg:c.dot,a.team);if(!o.dead&&o.kind==='unit'){o.slowT=c.slowT;o.slowF=c.slow;}}}
+  for(let i=0;i<3;i++)FX.burst(a.x+rnd(-.6,.6)*c.rad,.2,a.z+rnd(-.6,.6)*c.rad,c.fx.c,1,1.2,.15,3);
+}
+function compareTowers(){const tw=M.towers,k=tw[0].king.hp-tw[1].king.hp;if(k!==0)return k;return(tw[0].left.hp+tw[0].right.hp)-(tw[1].left.hp+tw[1].right.hp);}
+function finish(winner,why,quitter,fromNet){
+  if(!M.running)return;
+  // 連線對局：王座/時間勝負由房主裁決，訪客只等房主廣播，避免雙方因幀率差算出不同勝負。投降由投降方自己廣播。
+  if(M.net&&!fromNet&&why!=='quit'&&!S.isHost)return;
+  if(M.net&&!fromNet){
+    // 必須在 M.running=false 之前推送，否則 netPushAction 會因 !M.running 直接丟棄
+    netPushAction({type:'finish',winner,why,quitter:quitter!=null?quitter:(why==='quit'?myTeam():null)});
+  }
+  M.running=false;
+  const mt=myTeam(),tw=M.towers,hp=t=>[Math.ceil(tw[t].king.hp),Math.ceil(tw[t].left.hp+tw[t].right.hp)];
+  const dmgOf=t=>{let s=0;for(const c of (M.ctrls||M.teams))if(c.team===t)s+=c.dmg;return Math.round(s);};
+  const q=quitter!=null?quitter:(why==='quit'?1-winner:null);
+  M.result={winner,why,quitter:q,myTeam:mt,me:hp(mt),foe:hp(1-mt),dmg:[dmgOf(mt),dmgOf(1-mt)]};
+  cancelDrag();sfx(winner===mt?'win':'lose');setTimeout(showResult,why==='king'?1600:700);
+}
+
+/* ---------- 主更新：計時 / 星能 / 符文 / 模擬 ---------- */
+function updateMatch(dt){
+  if(!M.running)return;
+  const C=CONFIG.MATCH;
+  M.time-=dt;
+  if(M.time<=0){
+    // 連線訪客不自己裁決時間/加時，等房主廣播 finish / ot，否則雙方可能一個判勝、一個判加時
+    if(M.net&&!S.isHost){M.time=0;}
+    else{
+      const r=compareTowers();
+      if(M.phase==='play'&&r===0){M.phase='ot';M.time=C.OT;banner('平手！加時 60 秒');sfx('spell');if(M.net)netPushAction({type:'ot'});}
+      else{M.time=0;finish(r>0?0:r<0?1:-1,'time');return;}
+    }
+  }
+  // 星能：每 2.0 秒 +1；剩餘 ≤60 秒（含加時）改為每 1.6 秒 +1
+  const fast=M.phase==='ot'||M.time<=C.FAST_AT,per=fast?C.REGEN_FAST:C.REGEN;
+  if(fast&&!M.fastShown){M.fastShown=true;banner('最後 1 分鐘！星能加速');}
+  const CTR=M.ctrls||M.teams;
+  for(const T of CTR){if(T.elixir<T.cap){T.regen+=dt/per;if(T.regen>=1){T.regen-=1;T.elixir++;}}else T.regen=0;}
+  // 擴容符文：持有 10 星能 3 秒後，該局上限變為 12（每局重置，每隊各計一次）
+  for(const T of CTR){if(!T.runes.includes('cap')||T.runeState.capDone)continue;if(T.elixir>=CONFIG.RUNE.capAt){T.runeState.capT+=dt;if(T.runeState.capT>=CONFIG.RUNE.capHold){T.runeState.capDone=true;T.cap=CONFIG.RUNE.capTo;}}else T.runeState.capT=0;}
+  for(let i=M.pend.length-1;i>=0;i--){const p=M.pend[i];p.t-=dt;if(p.t<=0){M.pend.splice(i,1);materialize(p);}}
+  for(let i=M.spells.length-1;i>=0;i--){const sp=M.spells[i];sp.t-=dt;
+    if(sp.drop){const k=clamp(1-sp.t/sp.T,0,1),y=.4+(1-k*k)*20,z=sp.z+(1-k)*side(sp.team)*5;sp.drop.m.position.set(sp.x,y,z);FX.burst(sp.x,y,z,sp.c.fx.c,1,1.2,.16);}
+    if(sp.t<=0){M.spells.splice(i,1);land(sp);}}
+  for(let i=M.areas.length-1;i>=0;i--){const a=M.areas[i];a.t-=dt;a.tick-=dt;if(a.tick<=0){a.tick+=.5;areaTick(a);}if(a.t<=0){FX.untel(a.tel);M.areas.splice(i,1);}}
+  for(let i=0;i<M.ents.length;i++){const e=M.ents[i];if(e.dead)continue;if(e.kind==='unit')updUnit(e,dt);else updStatic(e,dt);}
+  separate();
+  for(let i=M.projs.length-1;i>=0;i--){const p=M.projs[i];if(updProj(p,dt)){FX.freeProj(p.sl);M.projs.splice(i,1);}}
+  for(let i=M.ents.length-1;i>=0;i--){const e=M.ents[i];if(!e.dead)continue;M.ents.splice(i,1);freeBar(e.bar);e.bar=null;
+    if(e.kind==='tower'){const ud=e.mesh.userData;ud.body.scale.y=.28;ud.spin.visible=false;M.ruins.push(e.mesh);}else scene.remove(e.mesh);}
+  aiUpdate(dt);
+}
+
+/* ---------- 視圖同步：動畫 / 血條（永遠可讀，不擋操作）---------- */
+function syncView(dt){
+  const show=S.screen==='match'||S.screen==='result',FH=CONFIG.MATCH.FLY_H;
+  for(const e of M.ents){
+    const m=e.mesh,ud=m.userData,b=ud.body;m.position.set(e.x,0,e.z);
+    e.atkA=Math.max(0,e.atkA-dt*4.5);e.flash=Math.max(0,e.flash-dt);if(e.pop>0)e.pop=Math.max(0,e.pop-dt*3.5);
+    const k=e.atkA,sq=e.flash>0?.86:1,sc=ud.s*(1-e.pop*e.pop*.7);let y=0;
+    if(e.kind==='unit'){
+      let dr=e.rot-b.rotation.y;dr=Math.atan2(Math.sin(dr),Math.cos(dr));b.rotation.y+=dr*Math.min(1,dt*12);
+      y=e.fly?FH+Math.sin(V.t*3+e.id)*.15:(e.moving?Math.abs(Math.sin(V.t*9+e.id))*.14:0);
+      b.rotation.x=k*.4;
+      if(ud.wings){if(!ud.wb)ud.wb=[ud.wings[0].rotation.z,ud.wings[1].rotation.z];const f=Math.sin(V.t*(e.s.shape==='bug'?42:8)+e.id)*.5;ud.wings[0].rotation.z=ud.wb[0]+f;ud.wings[1].rotation.z=ud.wb[1]-f;}
+    }else if(ud.aim&&e.tgt){let dr=e.rot-ud.aim.rotation.y;dr=Math.atan2(Math.sin(dr),Math.cos(dr));ud.aim.rotation.y+=dr*Math.min(1,dt*10);}
+    if(ud.spin){ud.spin.rotation.y+=dt*2.2;if(e.kind==='tower')ud.spin.position.y=(e.isKing?3.6:2.9)+Math.sin(V.t*2+e.id)*.12;}
+    b.position.y=y;b.scale.set(sc*(2-sq)*(1+k*.12),sc*sq*(1-k*.08),sc*(2-sq)*(1+k*.12));
+    const br=e.bar;if(br){br.bg.visible=br.fill.visible=show;
+      if(show){const by=y+ud.h+.45,r=clamp(e.hp/e.maxHp,0,1);br.bg.position.set(e.x,by,e.z);br.fill.position.set(e.x-br.w/2,by,e.z);br.fill.scale.x=Math.max(.001,br.w*r);}}
+  }
+}
+/* ---- 以上：FX / MATCH；以下：AI / HUD / 輸入 ---- */
+/* =====================================================================
+   AI —— 中等難度：讀星能、承壓防守、優勢推線、法術看價值；與玩家同規則不作弊
+   ===================================================================== */
+const AI={t:0,gap:0,lane:1,laneT:0};
+function aiRunes(rngFn){const R=rngFn||Math.random;const r=RUNES.map(x=>x.id);while(r.length>3)r.splice(Math.floor(R()*r.length),1);return r;}
+function aiDeck(rngFn){
+  const R=rngFn||Math.random;const pick=a=>a[Math.floor(R()*a.length)],pool=CARDS.filter(c=>c.type!=='spell').map(c=>c.id);
+  for(let n=0;n<40;n++){
+    const d=new Set();
+    d.add(pick(['fist','warden','rhino','treant','whale']));d.add(pick(['sling','twins','spark','frost']));
+    d.add(pick(['spark','mole','frost','bean']));d.add(pick(['acorn','bean','sling']));
+    d.add(pick(['turret','ballista','pylon','hut']));d.add(pick(['blaze','zap','mire','meteor']));
+    d.add(pick(['frostring','gale','rally','bloom','zap']));
+    while(d.size<8)d.add(pick(pool));
+    const ids=Array.from(d),avg=ids.reduce((s,id)=>s+CARD[id].cost,0)/8;
+    if(avg<=4.3&&avg>=2.8)return ids;
+  }
+  return['acorn','sling','warden','twins','spark','fist','turret','blaze'];
+}
+function aiSkillCfg(sk){
+  const D=CONFIG.AI;
+  if(sk==='easy')return D.easy;if(sk==='top')return D.top;return D.hard;
+}
+function aiUpdate(dt){
+  if(!M.running)return;
+  if(M.net&&!S.isHost)return; // 連線時僅房主跑 AI，再同步出牌
+  const list=M.ctrls||M.teams;
+  for(let ci=0;ci<list.length;ci++){
+    const T=list[ci];if(!T.isAI)continue;
+    aiTickCtrl(ci,T,dt);
+  }
+}
+function aiTickCtrl(ci,T,dt){
+  const sk=aiSkillCfg(T.skill||'hard'),A=CONFIG.ARENA,team=T.team;
+  const ai=T.ai||(T.ai={t:1,gap:0,lane:1,laneT:0});
+  ai.t-=dt;ai.gap-=dt;ai.laneT-=dt;if(ai.t>0)return;ai.t=sk.think*rnd(.8,1.4);if(ai.gap>0)return;
+  if(sk.miss&&Math.random()<sk.miss){ai.t=sk.think*rnd(.5,1);return;}
+  const el=T.elixir;
+  const hand=T.hand.map(id=>CARD[id]).filter(c=>effCostCtrl(T,c)<=el);if(!hand.length)return;
+  const foes=[],mine=[];for(const e of M.ents){if(e.dead||e.kind!=='unit')continue;(e.team===team?mine:foes).push(e);}
+  const zMax=team===0?(A.RIVER+CONFIG.MATCH.DEPLOY_MARGIN+.1):-(A.RIVER+CONFIG.MATCH.DEPLOY_MARGIN+.1);
+  const play=(c,x,z)=>{
+    x=clamp(x,-A.HW+1,A.HW-1);
+    if(c.type!=='spell'){
+      if(team===0)z=clamp(z,zMax,A.HL-1);else z=clamp(z,-A.HL+1,zMax);
+    }
+    let r=deployCtrl(ci,c,x,z);
+    if(r==='此處已被佔用'){
+      const nx=clamp(x+(x>0?-2.2:2.2),-A.HW+1,A.HW-1);
+      const nz=team===0?clamp(z-1.2,zMax,A.HL-1):clamp(z+1.2,-A.HL+1,zMax);
+      r=deployCtrl(ci,c,nx,nz);
+    }
+    if(r===''){ai.gap=sk.minGap*rnd(.8,1.6);return true;}return false;
+  };
+  const val=e=>e.s.cost/(e.s.count||1);
+  for(const c of hand){if(c.type!=='spell')continue;const cost=effCostCtrl(T,c);
+    if(c.dmg||c.dot){const pow=c.dmg||c.dot*8;let best=null,bv=0;
+      for(const f of foes){let v=0,n=0,cx=0,cz=0;
+        for(const g of foes)if(Math.hypot(f.x-g.x,f.z-g.z)<c.rad*.8){v+=Math.min(g.hp,pow)/100;n++;cx+=g.x;cz+=g.z;}
+        if((c.stun||c.slow||c.knock)&&(team===0?f.z>0:f.z<0))v+=n*.7;
+        if(v>bv){bv=v;best={x:cx/n,z:cz/n,mv:f.moving};}}
+      if(best&&bv>=cost*1.25+.5&&play(c,best.x,best.z-(best.mv?c.delay*1.2*side(team):0)))return;
+    }else if(c.haste){const g=mine.filter(e=>team===0?e.z<6:e.z>-6);if(g.length>=3&&play(c,g[0].x,g[0].z))return;}
+    else if(c.heal){const g=mine.filter(e=>e.hp<e.maxHp*.6&&e.maxHp>=400);if(g.length&&mine.length>=2&&play(c,g[0].x,g[0].z))return;}
+  }
+  const cards=hand.filter(c=>c.type!=='spell');if(!cards.length)return;
+  const thr=foes.filter(e=>team===0?e.z>-2.5:e.z<2.5);
+  if(thr.length){
+    let tv=0,sx=0;for(const f of thr){tv+=val(f);sx+=f.x*val(f);}
+    let dv=0;for(const e of mine)if(team===0?e.z>-1:e.z<1)dv+=val(e);
+    const myB=M.ents.filter(e=>e.team===team&&e.kind==='building'&&!e.dead);for(const e of myB)if(e.s.dmg)dv+=e.s.cost*.6;
+    if(dv<tv+1){
+      const lane=sx>=0?1:-1,air=thr.filter(f=>f.fly).length,gnd=thr.length-air,siege=thr.some(f=>f.s.pref==='building');
+      let front=thr[0];for(const f of thr)if(team===0?(f.z>front.z):(f.z<front.z))front=f;
+      let best=null,bs=-99;
+      for(const c of cards){let sc=1-Math.abs(effCostCtrl(T,c)-Math.min(tv,6))*.35+Math.random()*.6;
+        if(c.well||c.id==='mortar')sc-=6;
+        if(air&&c.targets==='both')sc+=2.5;if(air&&!gnd&&c.targets!=='both')sc-=8;
+        if(thr.length>=3&&c.splash)sc+=2;
+        if(c.pref==='building')sc-=5;
+        if(c.type==='building'){sc+=siege?2.5:.3;if(myB.length)sc-=2;}
+        if(c.type==='troop'&&c.count>=3&&thr.length===1&&!front.s.splash)sc+=1.2;
+        if(sc>bs){bs=sc;best=c;}}
+      if(best&&bs>-2){
+        if(best.type==='building'){if(play(best,lane*2.4+rnd(-.5,.5),team===0?Math.max(front.z+3,5.5):Math.min(front.z-3,-5.5)))return;}
+        else if(play(best,front.x+rnd(-1,1),front.z+(team===0?(best.range>2?4.5:2.6):-(best.range>2?4.5:2.6))))return;
+      }
+    }
+  }
+  if(!(el>=sk.pushAt||el>=T.cap-1||(M.time<=60&&el>=6)))return;
+  if(ai.laneT<=0){ai.laneT=18;const tw=M.towers[1-team],l=tw.left.dead?9e9:tw.left.hp,r=tw.right.dead?9e9:tw.right.hp;ai.lane=l===r?(Math.random()<.5?-1:1):(l<r?-1:1);}
+  const L=ai.lane,troops=cards.filter(c=>c.type==='troop');
+  let lead=null;for(const e of mine)if((e.x*L>0||Math.abs(e.x)<2)&&(!lead||(team===0?e.z<lead.z:e.z>lead.z)))lead=e;
+  if(!thr.length){
+    const well=cards.find(c=>c.well);if(well&&Math.random()<.6&&play(well,-L*3+rnd(-.5,.5),team===0?11.5:-11.5))return;
+    const mortar=cards.find(c=>c.id==='mortar');if(mortar&&Math.random()<.5&&play(mortar,L*A.BRIDGE_X+rnd(-.4,.4),zMax))return;
+  }
+  if(lead&&troops.length){
+    const sup=troops.filter(c=>c.pref!=='building').sort((a,b)=>((b.range>2?1:0)-(a.range>2?1:0))||(b.cost-a.cost))[0]||troops[0];
+    if(play(sup,lead.x+rnd(-.8,.8),lead.z+(team===0?2.4:-2.4)))return;
+  }
+  const tank=troops.filter(c=>c.hp>=900).sort((a,b)=>b.hp-a.hp)[0];
+  if(tank&&play(tank,L*A.BRIDGE_X+rnd(-.6,.6),team===0?A.HL-2.2:-A.HL+2.2))return;
+  if(troops.length){const c=troops.slice().sort((a,b)=>a.cost-b.cost)[0];if(play(c,L*A.BRIDGE_X+rnd(-.6,.6),team===0?(A.RIVER+1.4):-(A.RIVER+1.4)))return;}
+  const bld=cards.find(c=>c.type==='building'&&!c.well);if(bld&&el>=T.cap-1)play(bld,L*2.4,team===0?6.5:-6.5);
+}
+
+/* =====================================================================
+   HUD —— 倒數 / 塔血 / 星能條與回復環 / 手牌 / 符文（所有字體不低於 16px）
+   ===================================================================== */
+function banner(t){const b=$('banner');b.textContent=t;b.classList.remove('show');void b.offsetWidth;b.classList.add('show');}
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('show'),1600);}
+function shakeEl(e){e.classList.remove('shake');void e.offsetWidth;e.classList.add('shake');}
+const HUD={slots:null,sel:-1,elLast:-1,elCap:-1,twSig:'',nextId:null,nextCost:-1,
+  build(){
+    const T=localCtrl();
+    if(!this.slots){this.slots=[];const hs=$('handSlots');
+      for(let i=0;i<4;i++){const el=document.createElement('div');el.className='card';hs.appendChild(el);this.slots.push(el);
+        el.addEventListener('pointerdown',ev=>cardDown(ev,i));el.addEventListener('pointermove',cardMove);
+        el.addEventListener('pointerup',cardUp);el.addEventListener('pointercancel',()=>cancelDrag());}}
+    this.slots.forEach(el=>{el._id=null;});this.sel=-1;this.elLast=-1;this.elCap=T.cap;this.twSig='';this.nextId=null;this.nextCost=-1;
+    $('rchips').innerHTML=T.runes.map(id=>'<span>'+RUNE[id].em+'</span>').join('');
+    let h='';for(let i=0;i<T.cap;i++)h+='<i></i>';$('elBar').innerHTML=h;
+    // 部署禁區（紅色）必須跟著我方半場翻面：0 隊禁區在 -Z，1 隊禁區在 +Z
+    if(IN.zone){const A=CONFIG.ARENA,zl=A.HL+A.RIVER+CONFIG.MATCH.DEPLOY_MARGIN;IN.zone.position.set(0,.05,myTeam()===0?(-A.HL+zl/2):(A.HL-zl/2));}
+  },
+  inner(c){return '<div class="cost">'+effCostCtrl(localCtrl(),c)+'</div>'+iconHTML(c);},
+  update(){
+    if(S.screen!=='match'||!(M.ctrls||M.teams).length||!this.slots)return;
+    const T=localCtrl(),tm=Math.max(0,Math.ceil(M.time)),te=$('timer');
+    const ts=(M.phase==='ot'?'加時 ':'')+Math.floor(tm/60)+':'+String(tm%60).padStart(2,'0');
+    if(te.textContent!==ts){te.textContent=ts;te.className=M.phase==='ot'?'ot':(tm<=CONFIG.MATCH.FAST_AT?'fast':'');if(tm<=10&&tm>0&&M.running)sfx('tick');}
+    const sig=[0,1].map(t=>{const w=M.towers[t];return Math.ceil(w.left.hp)+','+Math.ceil(w.king.hp)+','+Math.ceil(w.right.hp);}).join('|');
+    if(sig!==this.twSig){this.twSig=sig;
+      const mt=myTeam();
+      const f=t=>{const w=M.towers[t],g=x=>'<span class="'+(x.hp<=0?'dead':'')+'">'+(x.isKing?'♛':'◆')+Math.ceil(x.hp)+'</span>';return '<span>'+(t===mt?'我':'敵')+'</span>'+g(w.left)+g(w.king)+g(w.right);};
+      $('twFoe').innerHTML=f(1-mt);$('twMe').innerHTML=f(mt);}
+    $('elArc').setAttribute('stroke-dashoffset',(113.1*(1-(T.elixir>=T.cap?1:T.regen))).toFixed(1));
+    if(T.elixir!==this.elLast||T.cap!==this.elCap){this.elLast=T.elixir;this.elCap=T.cap;$('elNum').textContent=T.elixir;$('elTxt').textContent=T.elixir+'/'+T.cap;
+      if($('elBar').children.length!==T.cap){let h='';for(let i=0;i<T.cap;i++)h+='<i></i>';$('elBar').innerHTML=h;}
+      const bars=$('elBar').children;for(let i=0;i<bars.length;i++)bars[i].className=i<T.elixir?'on':'';}
+    const dragging=IN.drag&&IN.drag.on;
+    for(let i=0;i<4;i++){const id=T.hand[i],el=this.slots[i],c=CARD[id],co=effCostCtrl(T,c);
+      if(el._id!==id||el._cost!==co){el._id=id;el._cost=co;el.className='card t-'+c.type;el.innerHTML=this.inner(c)+'<div class="nm">'+c.name+'</div>';void el.offsetWidth;el.classList.add('in');}
+      el.classList.toggle('poor',T.elixir<effCostCtrl(T,c));el.classList.toggle('sel',this.sel===i&&!dragging);}
+    if(this.nextId!==T.next||this.nextCost!==effCostCtrl(T,CARD[T.next])){this.nextId=T.next;this.nextCost=effCostCtrl(T,CARD[T.next]);const c=CARD[T.next];$('nextSlot').innerHTML='<div class="card t-'+c.type+'">'+this.inner(c)+'</div>';}
+    const ch=$('unitChip'),p=IN.pick;
+    if(p&&!p.dead&&performance.now()<IN.pickEnd){ch.textContent=(p.team===myTeam()?'我方 ':'敵方 ')+p.s.name+'　HP '+Math.ceil(p.hp)+'/'+p.maxHp;ch.classList.add('show');}
+    else if(p){IN.pick=null;ch.classList.remove('show');}
+  }
+};
+
+/* ---------- 輸入：拖曳卡牌部署 / 點選卡牌再點場地 / 點單位看血量 ---------- */
+const IN={drag:null,marker:null,zone:null,pick:null,pickEnd:0,quitT:0};
+function initInput(){
+  const g=new THREE.Group();
+  IN.mDisc=new THREE.Mesh(G.circ,new THREE.MeshBasicMaterial({color:0x3ccf6e,transparent:true,opacity:.35,depthWrite:false}));
+  IN.mRing=new THREE.Mesh(G.ring,new THREE.MeshBasicMaterial({color:0x3ccf6e,transparent:true,opacity:.95,depthWrite:false}));
+  g.add(IN.mDisc,IN.mRing);g.position.y=.07;g.visible=false;scene.add(g);IN.marker=g;
+  const A=CONFIG.ARENA,zl=A.HL+A.RIVER+CONFIG.MATCH.DEPLOY_MARGIN;
+  const z=new THREE.Mesh(new THREE.PlaneGeometry(2*A.HW,zl),new THREE.MeshBasicMaterial({color:0xff4d5e,transparent:true,opacity:.2,depthWrite:false}));
+  z.rotation.x=-Math.PI/2;z.position.set(0,.05,-A.HL+zl/2);z.visible=false;scene.add(z);IN.zone=z;
+  glc.addEventListener('pointerdown',ev=>{
+    if(S.screen!=='match'||!M.running)return;auInit();
+    const p=groundAt(ev.clientX,ev.clientY);if(!p)return;
+    if(HUD.sel>=0){tryDeploy(HUD.sel,p);return;}
+    let best=null,bd=1.4;for(const e of M.ents){if(e.dead)continue;const d=Math.hypot(e.x-p.x,e.z-p.z)-e.r;if(d<bd){bd=d;best=e;}}
+    IN.pick=best;IN.pickEnd=performance.now()+3500;
+    if(best)FX.ring(best.x,best.z,0xffffff,best.r+.7,best.r+.2,.35);else $('unitChip').classList.remove('show');
+  });
+  $('btnQuit').addEventListener('click',()=>{const n=performance.now();if(n-IN.quitT<2200)finish(1-myTeam(),'quit',myTeam());else{IN.quitT=n;toast('再按一次「離開」即投降');}});
+}
+function showMarker(c){const r=c.type==='spell'?c.rad:(c.r+.4);IN.mDisc.scale.setScalar(r);IN.mRing.scale.setScalar(r);if(IN.zone){const A=CONFIG.ARENA,zl=A.HL+A.RIVER+CONFIG.MATCH.DEPLOY_MARGIN;IN.zone.position.set(0,.05,myTeam()===0?(-A.HL+zl/2):(A.HL-zl/2));}IN.zone.visible=c.type!=='spell';}
+function hideMarker(){if(!IN.marker)return;IN.marker.visible=false;IN.zone.visible=false;}
+function cancelDrag(){const d=IN.drag;IN.drag=null;if(d&&d.el)d.el.classList.remove('drag');$('ghost').style.display='none';HUD.sel=-1;hideMarker();}
+function cardDown(ev,i){
+  if(!M.running)return;ev.preventDefault();auInit();
+  const el=HUD.slots[i];try{el.setPointerCapture(ev.pointerId);}catch(e){}
+  IN.drag={i,id:ev.pointerId,x0:ev.clientX,y0:ev.clientY,on:false,el,p:null,lift:ev.pointerType==='touch'?44:0};
+}
+function cardMove(ev){
+  const d=IN.drag;if(!d||ev.pointerId!==d.id||!M.running)return;
+  const c=CARD[localCtrl().hand[d.i]],gh=$('ghost');
+  if(!d.on&&Math.hypot(ev.clientX-d.x0,ev.clientY-d.y0)>12){d.on=true;d.el.classList.add('drag');HUD.sel=d.i;gh.innerHTML=iconHTML(c);showMarker(c);}
+  if(!d.on)return;
+  const over=ev.clientY<$('hand').getBoundingClientRect().top+14;
+  gh.style.display=over?'none':'flex';gh.style.left=ev.clientX+'px';gh.style.top=ev.clientY+'px';
+  const p=over?groundAt(ev.clientX,ev.clientY-d.lift):null;d.p=p?{x:p.x,z:p.z}:null;
+  IN.marker.visible=!!p;
+  if(p){IN.marker.position.set(p.x,.07,p.z);const col=deployCheck(myTeam(),c,p.x,p.z)===''?0x3ccf6e:0xff4d5e;IN.mDisc.material.color.set(col);IN.mRing.material.color.set(col);}
+}
+function cardUp(ev){
+  const d=IN.drag;if(!d||ev.pointerId!==d.id)return;IN.drag=null;
+  try{d.el.releasePointerCapture(ev.pointerId);}catch(e){}
+  d.el.classList.remove('drag');$('ghost').style.display='none';
+  if(!M.running){HUD.sel=-1;hideMarker();return;}
+  if(d.on){HUD.sel=-1;hideMarker();if(d.p)tryDeploy(d.i,d.p);} // 拖回手牌區鬆手 = 取消
+  else{HUD.sel=HUD.sel===d.i?-1:d.i;sfx('click');if(HUD.sel>=0){showMarker(CARD[localCtrl().hand[d.i]]);IN.marker.visible=false;toast('點擊場上位置部署，或直接拖曳卡牌');}else hideMarker();}
+}
+function tryDeploy(i,p){
+  const T=localCtrl(),c=CARD[T.hand[i]],why=deployCtrl(M.local,c,p.x,p.z);
+  if(why){sfx('err');toast(why);shakeEl(HUD.slots[i]);if(why==='星能不足')shakeEl($('elRow'));return false;}
+  HUD.sel=-1;hideMarker();return true;
+}
+/* =====================================================================
+   MENU / DECK / RUNES / CODEX / RULES / RESULT
+   狀態機：menu / deck / runes / codex / rules / match / result
+   ===================================================================== */
+const DEFAULT_DECK=['acorn','sling','warden','twins','spark','fist','turret','blaze'];
+const PANEL={tab:'all',last:null};
+function showScreen(name){
+  S.screen=name;
+  $('scr-menu').classList.toggle('hidden',name!=='menu');
+  $('scr-panel').classList.toggle('hidden',['deck','runes','codex','rules'].indexOf(name)<0);
+  $('scr-match').classList.toggle('hidden',name!=='match'&&name!=='result');
+  $('scr-result').classList.toggle('hidden',name!=='result');
+  if($('scr-mode'))$('scr-mode').classList.toggle('hidden',name!=='mode');
+  if($('scr-room'))$('scr-room').classList.toggle('hidden',name!=='room');
+  if(name==='menu')refreshMenu();
+}
+function refreshMenu(){
+  $('verMenu').textContent='版本 '+VERSION;
+  $('btnShadow').textContent='陰影：'+({off:'關',low:'低',high:'高'})[S.shadow];
+  const avg=S.deck.length?(S.deck.reduce((s,id)=>s+costWith(CARD[id],S.runes),0)/S.deck.length).toFixed(1):'-';
+  $('menuStatus').innerHTML='牌組 <b>'+S.deck.length+'/8</b>（平均 '+avg+' 費）　符文 <b>'+S.runes.length+'/3</b> '+S.runes.map(id=>RUNE[id].em).join('');
+}
+function statLine(c){ // 圖鑑與牌組詳情共用同一資料源
+  const a=[],tg={ground:'僅地面',both:'地面+空中'},towerDmg=CONFIG.MATCH.SPELL_TOWER_DMG;
+  if(c.type==='troop'){
+    a.push('生命 '+c.hp,'傷害 '+c.dmg,'攻速 '+c.atk+' 秒','射程 '+(c.range<=1.6?'近戰 '+c.range:c.range),'移動 '+c.speed,'目標 '+(c.pref==='building'?'僅建築/塔':tg[c.targets]),c.fly?'空中單位':'地面單位');
+    if(c.count>1)a.push('數量 ×'+c.count);if(c.splash)a.push('濺射 '+c.splash);
+  }else if(c.type==='building'){
+    a.push('生命 '+c.hp,'持續 '+c.life+' 秒','移動 不可','地面建築');
+    if(c.dmg){a.push('傷害 '+c.dmg,'攻速 '+c.atk+' 秒','射程 '+c.range,'目標 '+tg[c.targets]);}else a.push('不攻擊');
+    if(c.splash)a.push('濺射 '+c.splash);if(c.minRange)a.push('最小射程 '+c.minRange);
+  }else{
+    if(c.secondRad)a.push('範圍 '+c.rad,'延遲'+c.secondDelay+'秒後再次落下','目標 地面+空中');else a.push('範圍 '+c.rad,'目標 地面+空中');
+    if(c.dmg)a.push('傷害 '+c.dmg,'對塔 '+towerDmg);
+    if(c.dot)a.push('每 0.5 秒 '+c.dot,'對塔 '+towerDmg,'持續 '+c.dur+' 秒');
+    if(c.heal)a.push('每 0.5 秒治療 '+c.heal,'持續 '+c.dur+' 秒');
+    if(c.stun)a.push('暈眩 '+c.stun+' 秒');if(c.slow)a.push('緩速 '+Math.round(c.slow*100)+'%');
+    if(c.knock)a.push('擊退 '+c.knock);if(c.haste)a.push('加速 35%・'+c.haste+' 秒');
+  }
+  return a;
+}
+function rulesHTML(){
+  const C=CONFIG.MATCH,TW=CONFIG.TOWER;
+  return '<div class="rules">'
+  +'<h3>目標</h3><p>1 對 1 對戰 AI。摧毀敵方「王座晶塔」立即獲勝。</p>'
+  +'<h3>戰場</h3><ul><li>直式沙盤：中央河道，左右各一座橋形成兩條推進路線。</li><li>雙方各有 1 座王座晶塔（生命 '+TW.king.hp+'、傷害 '+TW.king.dmg+'、攻速 '+TW.king.atk+' 秒、射程 '+TW.king.range+'）與 2 座翼塔（生命 '+TW.wing.hp+'、傷害 '+TW.wing.dmg+'、攻速 '+TW.wing.atk+' 秒、射程 '+TW.wing.range+'）。</li><li>王座晶塔平時沉睡；受到傷害或己方任一翼塔被毀後才會甦醒攻擊。</li><li>地面單位必須走橋過河；空中單位可直接飛越。</li></ul>'
+  +'<h3>星能（出牌費用資源）</h3><ul><li>開局 '+C.START+' 點，上限 '+C.CAP+'（擴容符文觸發後為 '+CONFIG.RUNE.capTo+'）。</li><li>每 '+C.REGEN.toFixed(1)+' 秒回復 1 點；剩餘時間 ≤ '+C.FAST_AT+' 秒（含加時）改為每 '+C.REGEN_FAST.toFixed(1)+' 秒回復 1 點。</li><li>出牌扣除卡牌費用；星能不足無法出牌，卡牌與星能條會震動提示。</li><li>HUD 顯示目前星能、格狀星能條與回復進度環。</li></ul>'
+  +'<h3>時間與勝負</h3><ul><li>一局 3:00。</li><li>時間到：先比王座晶塔剩餘生命，再比兩座翼塔生命總和，高者勝。</li><li>兩者完全相同則加時 '+C.OT+' 秒；加時結束再比一次，仍相同判定平局。</li></ul>'
+  +'<h3>牌組與出牌</h3><ul><li>從 32 張卡中選正好 8 張。對局中手牌 4 張並預覽下一張；打出的牌回到牌序末端循環。</li><li>兵種與建築只能部署在己方半場（河岸外 '+C.DEPLOY_MARGIN+' 格到己方底線，不可壓在塔或建築上），部署後 '+C.DEPLOY_DELAY+' 秒才登場。</li><li>法術可放在全場任何位置，皆有落地延遲並顯示範圍圈；法術對塔統一造成 '+C.SPELL_TOWER_DMG+' 傷害。</li><li>建築生命會隨持續時間均勻流失，時間到自動消失。</li><li>每方場上最多 '+C.MAX_UNITS+' 個單位。</li></ul>'
+  +'<h3>索敵與阻擋</h3><ul><li>單位攻擊視野內最近的可攻擊目標，否則沿路線走向最近的敵塔。</li><li>「僅地面」的單位打不到空中單位；「僅建築/塔」的單位無視小兵。</li><li>單位之間會互相阻擋，可用肉坦或建築吸引火力。</li></ul>'
+  +'<h3>符文（5 選 3）</h3><ul>'+RUNES.map(r=>'<li>'+r.em+' <b>'+r.name+'</b>：'+r.desc+'</li>').join('')+'</ul><p>可任意組合、效果互疊。AI 同樣隨機攜帶 3 個符文。</p>'
+  +'<h3>操作</h3><ul><li>拖曳手牌到場上：綠圈可部署、紅圈不可；拖回手牌區鬆手即取消。</li><li>也可先點選卡牌（金色描邊）再點場上位置部署。</li><li>未選牌時點擊場上單位或塔，可查看名稱與生命值。</li><li>右上「離開」連按兩次即投降。</li></ul>'
+  +'<h3>公平公開</h3><p>沒有稀有度、等級、寶箱、獎盃或內購。所有數值在「卡牌圖鑑」完全公開，AI 與玩家使用相同規則與星能回復。</p></div>';
+}
+function deckFoot(){
+  $('pInfo').textContent=S.deck.length+'/8';const d=PANEL.last?CARD[PANEL.last]:null;
+  $('pFoot').innerHTML='<div class="detail">'+(d?'<b>'+d.name+'</b>（'+TYPE_ZH[d.type]+(d.role?'・'+d.role:'')+'・'+costWith(d,S.runes)+' 費）<br>'+statLine(d).join('｜')+'<br>'+d.desc:'點選卡牌加入或移出牌組，需正好 8 張才能出戰。點選後此處顯示完整數值。')
+    +'</div><div class="row"><button class="btn" data-act="clear">清空</button><button class="btn" data-act="auto">推薦牌組</button></div>';
+}
+function renderPanel(){
+  const k=S.screen,body=$('pBody'),tabs=$('pTabs');
+  $('pTitle').textContent={deck:'牌組構築',runes:'符文',codex:'卡牌圖鑑',rules:'玩法說明'}[k];
+  $('pFoot').innerHTML='';$('pInfo').textContent='';
+  const withTabs=k==='deck'||k==='codex';tabs.classList.toggle('hidden',!withTabs);
+  if(withTabs)tabs.innerHTML=[['all','全部'],['troop','兵種'],['building','建築'],['spell','法術']].map(t=>'<button class="tab'+(PANEL.tab===t[0]?' on':'')+'" data-tab="'+t[0]+'">'+t[1]+'</button>').join('');
+  const list=CARDS.filter(c=>PANEL.tab==='all'||c.type===PANEL.tab);
+  if(k==='deck'){
+    body.innerHTML='<div class="grid">'+list.map(c=>'<div class="dcard t-'+c.type+(S.deck.indexOf(c.id)>=0?' on':'')+'" data-id="'+c.id+'"><div class="cost">'+costWith(c,S.runes)+'</div><span class="tick">✓</span>'+iconHTML(c)+'<div class="nm">'+c.name+'</div></div>').join('')+'</div>';
+    deckFoot();
+  }else if(k==='codex'){
+    $('pInfo').textContent=list.length+' 張';
+    body.innerHTML=list.map(c=>'<div class="cx t-'+c.type+'">'+iconHTML(c)+'<div><h3>'+c.name+'　'+c.cost+' 費</h3><p><b>'+TYPE_ZH[c.type]+(c.role?'・'+c.role:'')+'</b></p><p>'+c.desc+'</p><div class="stats">'+statLine(c).map(s=>'<span>'+s+'</span>').join('')+'</div></div></div>').join('');
+  }else if(k==='runes'){
+    $('pInfo').textContent=S.runes.length+'/3';
+    body.innerHTML='<p style="font-size:16px;font-weight:700;line-height:1.5;margin:0 0 10px">五選三，可任意組合。對局 HUD 會顯示已攜帶的符文。</p>'
+      +RUNES.map(r=>{const on=S.runes.indexOf(r.id)>=0;return '<div class="rune'+(on?' on':'')+'" data-rune="'+r.id+'"><span class="em">'+r.em+'</span><div><b>'+r.name+'</b>'+r.desc+'</div><span class="ck">'+(on?'✓':'＋')+'</span></div>';}).join('');
+  }else body.innerHTML=rulesHTML();
+}
+function openPanel(kind){auInit();sfx('click');showScreen(kind);renderPanel();$('pBody').scrollTop=0;}
+function curtain(fn){const c=$('curtain');c.classList.remove('go');void c.offsetWidth;c.classList.add('go');setTimeout(fn,430);}
+function startFlow(){
+  auInit();
+  if(S.deck.length!==8){toast('牌組需要正好 8 張（目前 '+S.deck.length+' 張）');sfx('err');shakeEl($('btnDeck'));return;}
+  if(S.runes.length!==3){toast('請選滿 3 個符文（目前 '+S.runes.length+' 個）');sfx('err');shakeEl($('btnRunes'));return;}
+  sfx('click');showScreen('mode');
+}
+function beginSolo(mode){
+  S.mode=mode;sfx('deploy');
+  const pseudo=()=>document.body.classList.add('pseudo-fs');
+  try{const el=document.documentElement,rq=el.requestFullscreen||el.webkitRequestFullscreen;
+    if(rq){const p=rq.call(el,{navigationUI:'hide'});if(p&&p.catch)p.catch(pseudo);}else pseudo();}catch(e){pseudo();}
+  curtain(()=>{startMatch();HUD.build();showScreen('match');HUD.update();fitCamera();banner(mode==='easy'?'笨蛋 AI 對決！':'頂級 AI 對決！');});
+}
+function openRoom(mode){
+  S.mode=mode;netLeave();
+  $('roomTitle').textContent=mode==='trio'?'3V3 協力房間':'好友切磋房間';
+  $('roomStatus').textContent='建立或加入 4 位數字房間';
+  $('roomCode').textContent='----';
+  $('roomInput').value='';$('roomInput').classList.remove('hidden');
+  $('btnRoomCreate').classList.remove('hidden');
+  $('btnRoomJoin').classList.remove('hidden');
+  showScreen('room');
+}
+function showResult(){
+  const r=M.result;if(!r||S.screen!=='match')return;
+  const mt=r.myTeam!=null?r.myTeam:myTeam();
+  const win=r.winner===mt,draw=r.winner===-1;
+  const t=$('resTitle');t.textContent=draw?'平局':win?'勝利！':'敗北';
+  t.className='res-title '+(draw?'res-draw':win?'res-win':'res-lose');
+  $('resSub').textContent=r.why==='king'?(win?'你摧毀了敵方王座晶塔！':'我方王座晶塔被摧毀'):r.why==='quit'?(r.quitter===mt?'你已投降':'對手已投降'):'時間到，依剩餘塔血判定';
+  $('resRows').innerHTML='我方塔血　♛ '+r.me[0]+'　◆ '+r.me[1]+'<br>敵方塔血　♛ '+r.foe[0]+'　◆ '+r.foe[1]+'<br>對塔傷害　我 '+r.dmg[0]+'　敵 '+r.dmg[1]+'<br>敵方符文　'+(M.ctrls||M.teams).filter(c=>c.team===1-mt).slice(0,3).map(c=>c.runes.map(id=>RUNE[id].em).join('')).join('｜');
+  showScreen('result');
+  if(win){const cols=[0xffc93c,0x2f7bff,0xff6fa8,0x3ccf6e,0xff8a3d];
+    for(let i=0;i<10;i++)setTimeout(()=>{if(S.screen==='result'){const x=rnd(-7,7),z=rnd(-10,12);FX.burst(x,3,z,cols[i%5],18,7,.26,6);FX.ring(x,z,cols[i%5],.3,2.6,.5);}},i*220);}
+}
+function goHome(){
+  sfx('click');
+  curtain(()=>{
+    try{if(document.fullscreenElement)document.exitFullscreen();else if(document.webkitFullscreenElement)document.webkitExitFullscreen();}catch(e){}
+    document.body.classList.remove('pseudo-fs');cancelDrag();M.running=false;M.teams=[];M.ctrls=[];M.result=null;netLeave();setupField();showScreen('menu');
+  });
+}
+function holoTrack(){
+  document.addEventListener('pointermove',ev=>{
+    const el=ev.target.closest&&ev.target.closest('.dcard,.card,.cx');
+    if(!el)return;
+    const r=el.getBoundingClientRect();
+    if(!r.width)return;
+    el.style.setProperty('--mx',((ev.clientX-r.left)/r.width*100).toFixed(1)+'%');
+    el.style.setProperty('--my',((ev.clientY-r.top)/r.height*100).toFixed(1)+'%');
+  },{passive:true});
+}
+function bindUI(){
+  holoTrack();
+  $('btnDeck').onclick=()=>{PANEL.tab='all';openPanel('deck');};
+  $('btnRunes').onclick=()=>openPanel('runes');
+  $('btnCodex').onclick=()=>{PANEL.tab='all';openPanel('codex');};
+  $('btnRules').onclick=()=>openPanel('rules');
+  $('btnBack').onclick=()=>{sfx('click');showScreen('menu');};
+  $('btnStart').onclick=startFlow;
+  $('btnHome').onclick=goHome;
+  $('btnModeBack').onclick=()=>{sfx('click');showScreen('menu');};
+  $('scr-mode').addEventListener('click',ev=>{
+    const b=ev.target.closest('[data-mode]');if(!b)return;auInit();sfx('click');
+    const m=b.dataset.mode;
+    if(m==='easy'||m==='hard')beginSolo(m);
+    else openRoom(m);
+  });
+  $('btnRoomBack').onclick=()=>{sfx('click');netLeave();showScreen('mode');};
+  $('btnRoomCreate').onclick=()=>{auInit();sfx('click');netCreate(S.mode);};
+  $('btnRoomJoin').onclick=()=>{auInit();sfx('click');netJoin(S.mode,$('roomInput').value);};
+
+  $('btnShadow').onclick=()=>{auInit();S.shadow={off:'low',low:'high',high:'off'}[S.shadow];applyShadow();save();refreshMenu();sfx('click');};
+  $('scr-panel').addEventListener('click',ev=>{
+    const t=ev.target.closest('[data-tab],[data-id],[data-rune],[data-act]');if(!t)return;auInit();
+    if(t.dataset.tab){PANEL.tab=t.dataset.tab;sfx('click');renderPanel();$('pBody').scrollTop=0;}
+    else if(t.dataset.id){const id=t.dataset.id,i=S.deck.indexOf(id);PANEL.last=id;
+      if(i>=0){S.deck.splice(i,1);sfx('click');}
+      else if(S.deck.length<8){S.deck.push(id);sfx('click');}
+      else{toast('牌組已滿 8 張，請先移出一張');sfx('err');shakeEl(t);}
+      t.classList.toggle('on',S.deck.indexOf(id)>=0);save();deckFoot();}
+    else if(t.dataset.rune){const id=t.dataset.rune,i=S.runes.indexOf(id);
+      if(i>=0)S.runes.splice(i,1);else if(S.runes.length<3)S.runes.push(id);else{toast('最多攜帶 3 個符文，請先取消一個');sfx('err');shakeEl(t);return;}
+      sfx('click');save();renderPanel();}
+    else if(t.dataset.act==='clear'){S.deck=[];PANEL.last=null;sfx('click');save();renderPanel();}
+    else if(t.dataset.act==='auto'){S.deck=DEFAULT_DECK.slice();sfx('click');save();renderPanel();}
+  });
+  document.addEventListener('contextmenu',e=>e.preventDefault());
+  document.addEventListener('pointerdown',auInit,{once:true});
+}
+
+/* =====================================================================
+   BOOT —— CDN 防呆（失敗時顯示 ≥16px 提示）/ 主迴圈
+   ===================================================================== */
+function boot(){
+  const msg=$('bootmsg');
+  if(!window.THREE){msg.innerHTML='⚠️ 3D 引擎（three.js）載入失敗<br>請檢查網路連線後重新整理頁面';return;}
+  try{
+    init3D();makeThumbs();FX.init();initInput();setupField();fitCamera();bindUI();
+    msg.classList.add('hidden');showScreen('menu');
+    let last=0;
+    const loop=ts=>{
+      requestAnimationFrame(loop);
+      const dt=Math.min(.05,Math.max(0,(ts-last)/1000)||0);last=ts;V.t+=dt;
+      try{updateMatch(dt);syncView(dt);FX.update(dt);updateCamera(dt);HUD.update();renderer.render(scene,camera);}
+      catch(e){console.error(e);}
+    };
+    requestAnimationFrame(loop);
+    window.addEventListener('resize',fitCamera);
+    window.addEventListener('orientationchange',()=>setTimeout(fitCamera,200));
+    if(window.visualViewport)window.visualViewport.addEventListener('resize',fitCamera);
+    document.addEventListener('fullscreenchange',()=>setTimeout(fitCamera,150));
+  }catch(e){
+    console.error(e);msg.classList.remove('hidden');
+    msg.innerHTML='⚠️ 啟動失敗：'+((e&&e.message)||e)+'<br>請使用支援 WebGL 的瀏覽器後重新整理';
+  }
+}
+if(window.THREE)boot();
+else{const s=document.createElement('script');s.src='https://unpkg.com/three@0.160.0/build/three.min.js';s.onload=boot;s.onerror=boot;document.head.appendChild(s);}
+</script>
+</body>
+</html>
