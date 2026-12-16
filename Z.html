@@ -354,7 +354,7 @@ const CARDS=[
  B_('pylon','電弧塔',5,'⚡',{hp:920,life:35,dmg:62,atk:1.3,range:5,targets:'both',splash:2,desc:'電弧濺射 2 格，對空對地清理雜兵。',shape:'pylon',col:[0x49d6e8,0xffe066]}),
  B_('hive','嗡嗡蜂巢',6,'🍯',{hp:820,life:45,spawn:{id:'buzz',n:2,every:5},desc:'特殊：每 5 秒產出 2 隻飛蜂。',shape:'hive',col:[0xffb52e,0x7a4a1e]}),
  B_('mortar','熔岩臼砲',7,'🌋',{hp:1000,life:40,dmg:321,atk:3.5,range:20,minRange:3,splash:2,lob:true,desc:'超長射程 20（最小射程 3），濺射 2.0 格，貼河岸放置可越河轟擊翼塔。',shape:'mortar',col:[0xff5a3c,0x5a4a6a]}),
- B_('sup_judge','至尊審判塔',11,'⚖️',{hp:2096,life:60,fly:true,dmg:20,dmgMax:54,atk:0.7,range:4,targets:'both',splash:0,role:'至尊建築',supreme:true,requires:['drake'],sp:'sup_judge',desc:'至尊卡（每副牌限 1 張）。攜帶條件：攜帶「三頭晶龍」。空中建築。特殊：持續攻擊相同目標 5 秒，該目標立即死亡；觸發時 3 格濺射範圍內敵人一同死亡，並向前瞬移 5 格，召喚 1~4 名彈弓手。',shape:'judge',col:[0x9b4dff,0xffc93c],fx:{c:0xc08bff}}),
+ B_('sup_judge','至尊審判塔',11,'⚖️',{hp:2096,life:60,fly:true,dmg:20,dmgMax:54,atk:0.7,range:6,targets:'both',splash:0,role:'至尊建築',supreme:true,requires:['drake'],sp:'sup_judge',desc:'至尊卡（每副牌限 1 張）。攜帶條件：攜帶「三頭晶龍」。空中建築。特殊：持續攻擊相同目標 5 秒，該目標立即死亡；觸發時 3 格濺射範圍內敵人一同死亡，並向前瞬移 5 格，召喚 1 個衝鋒犀和 2 個雲朵鯨。',shape:'judge',col:[0x9b4dff,0xffc93c],fx:{c:0xc08bff}}),
  // ---- 法術 9（含 1 至尊；皆延遲落地；對塔傷害 26）----
  P_('zap','電火花',2,'⚡',{rad:2.2,dmg:90,delay:.6,stun:.5,desc:'小範圍傷害並暈眩 0.5 秒。',fx:{c:0xffe066}}),
  P_('rally','狂熱鼓',2,'🥁',{rad:7,delay:.6,haste:5,desc:'範圍內我方單位移動與攻速 +35%，持續 5 秒。',fx:{c:0xff8a3d}}),
@@ -1014,11 +1014,11 @@ function supJudgeTrigger(e,t){
     e.x=sp[0];e.z=sp[1];e.pz=sp[1];if(e.mesh)e.mesh.position.set(sp[0],0,sp[1]);FX.ring(sp[0],sp[1],0xc08bff,.3,2,.4);
     break;
   }
-  const n=1+Math.floor(Math.random()*4);
-  for(let i=0;i<n;i++){
+  const summonIds=['rhino','whale','whale'];
+  for(let i=0;i<summonIds.length;i++){
     if(countUnits(e.team)>=CONFIG.MATCH.MAX_UNITS)break;
-    const a=i/n*6.283+.5,rr=1;
-    spawnUnit(e.team,CARD.sling,e.x+Math.cos(a)*rr,e.z+Math.sin(a)*rr);
+    const a=i/summonIds.length*6.283+.5,rr=1;
+    spawnUnit(e.team,CARD[summonIds[i]],e.x+Math.cos(a)*rr,e.z+Math.sin(a)*rr);
   }
   e.sameTgt=null;e.sameT=0;
 }
