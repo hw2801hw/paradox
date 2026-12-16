@@ -1,0 +1,2210 @@
+<!DOCTYPE html>
+<!--
+  星河象棋 Galaxy Xiangqi
+  版本 1.0.2
+  單一 HTML：React + React Three Fiber + Three.js + Rapier.js（皆由 CDN 以 importmap 固定版本載入）
+  建議透過 HTTP / HTTPS 開啟；file:// 下瀏覽器可能拒絕載入模組或 WASM。
+-->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#9fe3f0">
+<title>星河象棋 v1.0.2</title>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<style>
+/* 所有 UI 字體永久不低於 16px，禁止利用整體縮放間接縮小文字。 */
+:root{
+  --font-min:16px;
+  --jade:#17c3a1; --gold:#ffbf47; --coral:#ff7b8b; --cyan:#47c8f5; --purple:#9a7cf2;
+  --ink:#23405a; --panel:rgba(255,255,255,.94);
+  --stage-w:360px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100vh;height:100dvh;overflow:hidden;overscroll-behavior:none;
+  background:radial-gradient(1200px 800px at 20% 10%,#c6f3f7 0,transparent 60%),radial-gradient(1000px 900px at 90% 90%,#e6c9ff 0,transparent 60%),linear-gradient(160deg,#a6e6f2,#c9bcf8 55%,#ffd9e8);
+  color:var(--ink);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Heiti TC",system-ui,sans-serif;font-size:var(--font-min);line-height:1.5;
+  -webkit-text-size-adjust:100%;touch-action:manipulation}
+button{font-family:inherit;font-size:var(--font-min)}
+#safeProbe{position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;
+  padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+#stage{position:absolute;left:0;top:0;width:360px;height:640px;overflow:hidden;
+  background:linear-gradient(180deg,#d9f6fb 0,#e9e1ff 60%,#ffeaf2 100%);box-shadow:0 0 40px rgba(60,60,140,.25)}
+#root,.app{position:absolute;inset:0}
+.app{display:flex;flex-direction:column}
+/* ---------- boot ---------- */
+#boot{position:fixed;inset:0;z-index:999;display:flex;align-items:center;justify-content:center;padding:16px;
+  background:linear-gradient(160deg,#a6e6f2,#c9bcf8 55%,#ffd9e8)}
+.boot-card{width:min(420px,100%);background:var(--panel);border-radius:24px;padding:22px;box-shadow:0 10px 40px rgba(60,80,140,.25);text-align:center}
+.boot-card h1{margin:0 0 6px;font-size:32px;letter-spacing:.1em}
+.bar{height:14px;border-radius:8px;background:#dbe8f3;overflow:hidden;margin:14px 0}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#17c3a1,#47c8f5,#9a7cf2);transition:width .3s}
+#bootErr{margin-top:8px;text-align:left}
+#bootErrMsg{white-space:pre-wrap;word-break:break-word;background:#fff1f3;border-radius:12px;padding:10px;color:#a3243a;max-height:160px;overflow:auto}
+/* ---------- buttons / common ---------- */
+.btn{min-height:48px;min-width:48px;padding:8px 14px;border:2px solid transparent;border-radius:16px;font-weight:700;color:var(--ink);background:#fff;
+  box-shadow:0 3px 10px rgba(60,80,140,.18);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;line-height:1.25}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:linear-gradient(135deg,#17c3a1,#47c8f5);color:#fff;font-size:20px;min-height:58px}
+.btn.coral{background:linear-gradient(135deg,#ff7b8b,#ffb366);color:#fff}
+.btn.purple{background:linear-gradient(135deg,#9a7cf2,#47c8f5);color:#fff}
+.btn.flat{box-shadow:none;background:#eef4fb}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.on{border-color:var(--jade);background:#e2fbf4}
+.seg{display:flex;gap:8px}.seg .btn{flex:1;box-shadow:none;background:#eef4fb}
+.card{background:var(--panel);border-radius:20px;padding:14px;box-shadow:0 6px 20px rgba(60,80,140,.16)}
+.card h3,.card h4{margin:0 0 6px}
+.muted{color:#52708c}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+.tag{display:inline-block;padding:2px 10px;border-radius:999px;background:#e8f1fb;font-weight:700;margin:2px 4px 2px 0}
+.tag.red{background:#ffe3e7;color:#b3243b}.tag.teal{background:#dbf6fb;color:#0b6d86}.tag.purple{background:#ece5ff;color:#5b3cc4}.tag.gold{background:#fff1cc;color:#8a5a00}
+h2{margin:0;font-size:22px}
+/* ---------- menu ---------- */
+.menu{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.title{font-size:42px;font-weight:900;letter-spacing:.14em;text-align:center;margin:4px 0 0;
+  background:linear-gradient(90deg,#17c3a1,#4a8df5,#9a7cf2,#ff7b8b);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{text-align:center;margin:0 0 4px}
+.slots{display:flex;gap:8px}
+.slot{flex:1;min-height:76px;border-radius:16px;padding:8px;text-align:center;border:2px dashed #b7c9dc;background:#f6faff;display:flex;flex-direction:column;justify-content:center}
+.slot.cmd{border-color:#ffbf47;background:#fff8e6}.slot.full{border-style:solid}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips .btn{flex:1 1 44%}
+/* ---------- panels ---------- */
+.panel{position:absolute;inset:0;z-index:30;background:linear-gradient(180deg,#f4fbff,#f3eefe);display:flex;flex-direction:column}
+.panel-h{display:flex;align-items:center;gap:8px;padding:8px 12px;min-height:60px;background:rgba(255,255,255,.7)}
+.panel-b{flex:1;overflow-y:auto;padding:10px 14px 28px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.panel-b .card{margin-bottom:12px}
+.scrim{position:absolute;inset:0;z-index:24;background:rgba(40,50,90,.35)}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:80%;z-index:25;background:#fff;border-radius:24px 24px 0 0;display:flex;flex-direction:column;box-shadow:0 -8px 30px rgba(40,60,120,.3)}
+.sheet .panel-b{padding-bottom:20px}
+.tabs{display:flex;gap:6px;padding:6px 10px;overflow-x:auto;background:rgba(255,255,255,.6)}
+.tabs .btn{flex:0 0 auto;box-shadow:none;background:#eef4fb}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px}
+.kv b{color:#35597a}
+details>summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:700}
+.log{max-height:240px;overflow-y:auto;background:#f6faff;border-radius:12px;padding:8px}
+.log div{padding:2px 0;border-bottom:1px dashed #dce7f3}
+table.t{width:100%;border-collapse:collapse}
+table.t td,table.t th{border-bottom:1px solid #dce7f3;padding:6px 4px;text-align:left;vertical-align:top}
+/* ---------- game ---------- */
+.game{display:flex;flex-direction:column;height:100%}
+.topbar{display:flex;align-items:center;gap:8px;padding:6px 10px;min-height:56px}
+.topbar .turn{flex:1;font-weight:800;font-size:18px;line-height:1.2}
+.chiprow{display:flex;gap:6px;padding:0 10px 4px;flex-wrap:wrap;min-height:30px}
+.pill{padding:1px 10px;border-radius:999px;background:rgba(255,255,255,.85);font-weight:700;white-space:nowrap}
+.pill.warn{background:#fff1cc}.pill.cy{background:#d9f5ff}
+.cwrap{position:relative;flex:1;min-height:0}
+.cwrap canvas{touch-action:none}
+.infoLine{display:flex;align-items:center;gap:8px;padding:4px 10px;height:72px;font-weight:700;background:rgba(255,255,255,.6)}
+.infoLine .txt{flex:1;line-height:1.3;overflow:hidden;font-size:16px}
+.infoLine .btn{padding:6px 12px}
+h3{font-size:18px;font-weight:800;margin:0 0 6px}
+h4{font-size:17px;font-weight:800;margin:0 0 6px}
+.card ul,.panel-b ul{list-style:disc}
+summary{font-size:18px}
+.dock{display:flex;gap:8px;padding:8px 10px 14px}
+.dock .btn{flex:1;padding:6px 4px;flex-direction:column;gap:0;min-height:56px}
+.banner{position:absolute;left:0;right:0;top:12%;text-align:center;pointer-events:none;z-index:5}
+.banner .t{display:inline-block;font-size:34px;font-weight:900;letter-spacing:.12em;color:#fff;padding:6px 22px;border-radius:18px;
+  background:linear-gradient(90deg,rgba(154,124,242,.92),rgba(71,200,245,.92));box-shadow:0 8px 30px rgba(80,60,200,.45);animation:pop .45s ease-out}
+.banner .s{display:block;margin-top:6px;font-weight:800;color:#23405a;text-shadow:0 1px 6px #fff}
+@keyframes pop{from{transform:translateY(10px) scale(.6);opacity:0}to{transform:none;opacity:1}}
+.toast{position:absolute;left:12px;right:12px;bottom:128px;z-index:60;text-align:center;pointer-events:none}
+.toast span{display:inline-block;background:rgba(35,64,90,.94);color:#fff;padding:10px 16px;border-radius:14px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.think{position:absolute;left:0;right:0;top:8px;text-align:center;z-index:5;pointer-events:none}
+.think span{display:inline-flex;gap:8px;align-items:center;background:rgba(255,255,255,.9);padding:4px 14px;border-radius:999px;font-weight:700}
+.spin{width:16px;height:16px;border-radius:50%;border:3px solid #9a7cf2;border-top-color:transparent;animation:sp 0.8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.modal{position:absolute;inset:0;z-index:50;background:rgba(40,50,90,.5);display:flex;align-items:center;justify-content:center;padding:16px}
+.modal .card{width:100%;text-align:center}
+.reduce *{animation-duration:.01s!important}
+canvas.mini{display:block;margin:6px auto;border-radius:12px;max-width:100%}
+.testok{color:#0a8a5b;font-weight:700}.testbad{color:#c0233a;font-weight:700}
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@18.3.1",
+    "react/jsx-runtime": "https://esm.sh/react@18.3.1/jsx-runtime",
+    "react-dom": "https://esm.sh/react-dom@18.3.1?external=react",
+    "react-dom/client": "https://esm.sh/react-dom@18.3.1/client?external=react",
+    "three": "https://esm.sh/three@0.160.1",
+    "@react-three/fiber": "https://esm.sh/@react-three/fiber@8.15.19?external=react,react-dom,three",
+    "@dimforge/rapier3d-compat": "https://esm.sh/@dimforge/rapier3d-compat@0.12.0",
+    "htm": "https://esm.sh/htm@3.1.1"
+  }
+}
+</script>
+</head>
+<body>
+<div id="safeProbe"></div>
+<div id="stage"><div id="root"></div></div>
+<div id="boot">
+  <div class="boot-card">
+    <h1>星河象棋</h1>
+    <div class="muted">版本 1.0.2</div>
+    <div class="bar"><i id="bootBar"></i></div>
+    <div id="bootMsg">準備載入…</div>
+    <div id="bootErr" hidden>
+      <div id="bootErrMsg"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn primary" id="bootRetry" style="flex:1">重試</button>
+      </div>
+      <p class="muted" style="margin:8px 0 0">建議透過 HTTP／HTTPS 開啟（不要用 file://）。若問題持續，請確認網路可連線至 esm.sh 與 jsdelivr，且瀏覽器支援 WebGL 與 importmap。</p>
+    </div>
+  </div>
+</div>
+
+<!-- 規則引擎：同一份原始碼同時在主執行緒與 AI Web Worker 使用（text/plain，不直接執行） -->
+<script id="engine" type="text/plain">
+/* =====================================================================
+   CONFIG / RULES / POTENTIALS / AI_WORKER（共用引擎）
+   版本 1.0.2
+   座標：x=0..8（左→右），y=0..9（上→下）。紅方（side 0）在下方 y=5..9，黑方（side 1）在上方 y=0..4。
+   「回合」定義：某一方自己完成一次行動＝該方的一個回合（不是雙方各走一次）。
+   ===================================================================== */
+const XQ=(function(){
+'use strict';
+
+/* ---------------- CONFIG：所有可調數值集中於此 ---------------- */
+const CFG={
+  VERSION:'1.0.2',
+  SHADOW_LIFE:2, SHADOW_CD:8, SHADOW_RANGE:2,
+  STUN_TURNS:2, BARRIER_LIFE:2, BARRIER_RANGE:4, NET_RANGE:3,
+  ROOK_LIMIT:3, GHOSTS:2, EXTRA_MOVES:2,
+  VAL:{K:0,A:200,E:200,H:420,R:900,C:450,P:100,G:260},
+  AI:{
+    easy:{name:'入門',ms:450,depth:2,noise:70},
+    std:{name:'標準',ms:1500,depth:4,noise:0},
+    master:{name:'大師',ms:3600,depth:7,noise:0}
+  },
+  SKILL_PENALTY:110, SHADOW_FACTOR:0.3, MATE:100000, QS_DEPTH:3, REP_DRAW:3
+};
+
+/* ---------------- 名稱與圖鑑資料（圖鑑與遊戲邏輯共用） ---------------- */
+const NAMES={K:['帥','將'],A:['仕','士'],E:['相','象'],H:['傌','馬'],R:['俥','車'],C:['炮','砲'],P:['兵','卒'],G:['鬼','鬼']};
+const TNAME={K:'帥／將',A:'仕／士',E:'相／象',H:'傌／馬',R:'俥／車',C:'炮／砲',P:'兵／卒',G:'鬼'};
+const SIDE=['紅方','黑方'];
+const PIECE_INFO={
+  K:'帥／將：每步直走（橫或豎）一格，限九宮內。雙方將帥不可在同一直線無子相隔（照面）。',
+  A:'仕／士：每步斜走一格，限九宮內。',
+  E:'相／象：走田字（斜走兩格），田字中心（象眼）有子則不能走；不能過河。',
+  H:'傌／馬：走日字（直走一格再斜走一格）；緊鄰的「馬腳」有子則該方向不能走（蹩馬腳）。',
+  R:'俥／車：橫向或直向任意格數，不能越子；遇敵子可吃。',
+  C:'炮／砲：不吃子時如車一般直走；吃子時必須隔著恰好一個棋子（炮架）跳吃。',
+  P:'兵／卒：未過河只能前進一格；過河後可前進或左右橫走一格；不能後退。',
+  G:'鬼（終止交易揭露後）：周圍八個方向各一格；不受九宮、河界限制。'
+};
+const CMD={
+  P:{name:'兵卒統領',piece:'兵／卒',passive:'孤卒殘陣',pdesc:'【開局・敵方】敵方兵／卒立即消失，只留下初始位置正中間（第5路）的那一顆。',
+     skill:'萬箭齊發',sdesc:'選擇己方一顆兵／卒化身弓兵，向其前方 3×3 格射出箭雨。範圍內敵方棋子（不含將帥）被擊毀；友軍與將帥不受影響；弓兵只在發動時化身，不永久改變走法。「前方」依棋子所屬陣營決定，超出棋盤的格子不計。',
+     target:'己方一顆兵／卒',range:'前方 3×3（縱深3列×寬3行）',count:'每局 1 次',dur:'即時結算',cd:'無（每局一次）'},
+  C:{name:'炮砲統領',piece:'炮／砲',passive:'炮架封鎖',pdesc:'【持續・敵方】敵方炮／砲只有使用「敵方自己陣營的棋子」作炮架才能炮擊吃子；不吃子的直線移動不變。',
+     skill:'星隕重砲',sdesc:'由己方一顆炮／砲發動，指定棋盤上任一格，轟擊該格與周圍八格（3×3）。範圍內敵方棋子（不含將帥）被擊毀，友軍不受傷。',
+     target:'己方一顆炮／砲＋任一格',range:'目標格及周圍 8 格',count:'每局 1 次',dur:'即時結算',cd:'無（每局一次）'},
+  R:{name:'俥車統領',piece:'俥／車',passive:'重軸鎖陣',pdesc:'【持續・敵方】敵方車／俥每次直線移動或吃子最多三格；原本不能越子的限制保留。',
+     skill:'破陣長虹',sdesc:'由己方一顆車／俥沿橫向或直向衝鋒（無距離限制）：可穿越任何棋子，衝鋒過程中自身 3×3 範圍內的敵方棋子（不含將帥）被擊毀，終點若為敵子則吃掉；不可停在友軍上，不可穿過敵方將帥，不可穿過敵方屏障。',
+     target:'己方一顆車／俥＋終點格',range:'自身3x3格',count:'每局 1 次',dur:'即時結算',cd:'無（每局一次）'},
+  H:{name:'傌馬統領',piece:'傌／馬',passive:'雙絆鎖蹄',pdesc:'【持續・敵方】敵方馬除原本蹩馬腳外，若日字走向的「對角中繼格」（起點沿該方向的斜鄰格）被任何棋子占據，該步也不能走。（圖鑑有座標圖示）',
+     skill:'踏月星躍',sdesc:'由己方一顆馬發動，走一次日字（忽略蹩腳與敵方雙絆），可落在空格或吃敵子（不含將帥）；落地震波使周圍八格內的敵方棋子（不含將帥）定身 2 個回合。',
+     target:'己方一顆馬＋落點',range:'日字落點；震波周圍 8 格',count:'每局 1 次',dur:'定身 2 回合',cd:'無（每局一次）'},
+  E:{name:'相象統領',piece:'相／象',passive:'封象禁食',pdesc:'【持續・敵方】敵方相／象仍可走田字到空格，但不能吃子；因此也不構成將軍威脅。',
+     skill:'山河玉障',sdesc:'由己方一顆相／象發動，在距該棋 4 格內指定一個空格，於該列建立 3 格寬的橫向屏障（只佔空格）。屏障「只阻擋敵方」：敵方不能進入、穿越、跨越（含炮的射線與馬腳／象眼），己方不受影響；屏障本身不能當炮架。',
+     target:'己方一顆相／象＋中心空格',range:'橫向 3 格',count:'每局 1 次',dur:'敵方 2 個回合',cd:'無（每局一次）'},
+  A:{name:'仕士統領',piece:'仕／士',passive:'斷衛令',pdesc:'【持續・敵方】敵方仕／士每完成一次移動，其接下來一個所屬方回合不能再移動（棋子上顯示「定」）。',
+     skill:'天羅地網',sdesc:'由己方一顆仕／士發動，在距該棋 3 格內指定中心，3×3 範圍內的敵方棋子（不含將帥）定身 2 個回合。',
+     target:'己方一顆仕／士＋中心格',range:'3×3',count:'每局 1 次',dur:'定身 2 回合',cd:'無（每局一次）'},
+  K:{name:'師將統領',piece:'帥／將',passive:'王域封行',pdesc:'【持續・敵方】敵方將／帥不能主動吃子，只能移動到安全的空格。（「不可走入被攻擊格」本來就是基本規則，不算被動效果。）',
+     skill:'君臨星河',sdesc:'由己方帥／將發動，本回合獲得一次額外行動（共兩步普通走棋，可由任意棋子走）。額外行動期間不可再用技能，且不可吃掉敵方將帥；中途造成的將軍不即時結算，兩步走完後才由對手應對。',
+     target:'己方帥／將',range:'本回合',count:'每局 1 次',dur:'本回合',cd:'無（每局一次，不消耗走棋機會）'}
+};
+const GLB={
+  T:{name:'終止交易',short:'內鬼',
+     desc:'開局立即使敵方兩個兵／卒成為內鬼（兵卒不足則取剩餘數量）。敵方不知道誰是內鬼；配置者知道。配置者直接點擊內鬼棋子（需確認、消耗該回合行動）即可揭露為「鬼」，鬼轉為配置者控制，走法為周圍八方向一格。選取方式：開局以公開的種子亂數、均勻地從敵方現存兵卒中不重複抽取；悔棋不會重抽。'},
+  F:{name:'飛像過河',short:'全體過河',
+     desc:'我方全體棋子（帥、仕、相、傌、俥、炮、兵）皆可越過河界。保留各棋種原步型；並同時解除我方帥／將、仕／士的九宮限制（否則它們永遠無法過河），將帥安全與照面規則照舊。不附加任何瞬移或兵卒橫走。'},
+  S:{name:'形影暫離',short:'八方影子',
+     desc:'冷卻 8 個回合。選擇我方一顆棋子施放：玩家在其八個方向（上、下、左、右、四斜角）上，每個方向最多選一格（距離 1～2 格，路徑需為空格），每選一格生成一個影子。影子是可獨立選取、移動、吃子、被吃的真實棋子，繼承本體棋種的原本走法（馬影仍走日字）；每個影子各自存活 2 個回合、獨立計時。施放消耗本回合行動。'}
+};
+
+/* ---------------- 工具 ---------------- */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const idx=(x,y)=>y*9+x;
+function inB(x,y){return x>=0&&x<9&&y>=0&&y<10;}
+function palace(side,x,y){return x>=3&&x<=5&&(side===0?y>=7:y<=2);}
+function ownHalf(side,y){return side===0?y>=5:y<=4;}
+function crossed(side,y){return side===0?y<=4:y>=5;}
+function royal(p){return p.type==='K'&&!p.shadow;}
+const ORTH=[[1,0],[-1,0],[0,1],[0,-1]],DIAG=[[1,1],[1,-1],[-1,1],[-1,-1]];
+const HJ=[[1,2],[-1,2],[1,-2],[-1,-2],[2,1],[-2,1],[2,-1],[-2,-1]];
+const D8=[[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]];
+
+function emptyState(){
+  return {pcs:[],b:new Array(90).fill(null),wl:new Array(90).fill(-1),bars:[],turn:0,ply:0,movesLeft:1,kingTurn:false,
+    mode:'normal',pots:[{cmd:null,glb:[]},{cmd:null,glb:[]}],used:[false,false],cd:[0,0],nid:1,pend:[],
+    winner:null,reason:'',startLog:[]};
+}
+function addPiece(S,type,side,x,y,extra){
+  const p=Object.assign({id:S.nid++,type,side,x,y,alive:true,shadow:false,life:0,stun:0,ghost:false,ghostBy:-1,born:-1,src:0,revealed:false},extra||{});
+  S.pcs.push(p);S.b[idx(x,y)]=p;return p;
+}
+function clone(S){
+  const N=Object.assign({},S);
+  N.pcs=[];N.b=new Array(90).fill(null);N.wl=S.wl.slice();N.bars=S.bars.map(o=>Object.assign({},o));
+  N.used=S.used.slice();N.cd=S.cd.slice();N.pend=S.pend.slice();
+  for(const p of S.pcs){if(!p.alive)continue;const q=Object.assign({},p);N.pcs.push(q);N.b[q.y*9+q.x]=q;}
+  return N;
+}
+function byId(S,id){for(const p of S.pcs)if(p.id===id&&p.alive)return p;return null;}
+function normPots(p){p=p||{};return {cmd:p.cmd||null,glb:(p.glb||[]).slice(0,2)};}
+function layout(S){
+  const back=['R','H','E','A','K','A','E','H','R'];
+  for(let x=0;x<9;x++){addPiece(S,back[x],1,x,0);addPiece(S,back[x],0,x,9);}
+  addPiece(S,'C',1,1,2);addPiece(S,'C',1,7,2);addPiece(S,'C',0,1,7);addPiece(S,'C',0,7,7);
+  for(let x=0;x<9;x+=2){addPiece(S,'P',1,x,3);addPiece(S,'P',0,x,6);}
+}
+/* 開局效果順序（雙方同時結算）：①孤卒殘陣（兵卒消失，雙方各自對敵方同時結算）→ ②終止交易（從「剩餘」敵方兵卒中抽內鬼）。 */
+function newGame(o){
+  o=o||{};const S=emptyState();S.mode=o.mode==='cosmic'?'cosmic':'normal';layout(S);
+  if(S.mode==='cosmic'){
+    S.pots=[normPots(o.pots&&o.pots[0]),normPots(o.pots&&o.pots[1])];
+    const rnd=mulberry32(o.seed||1);const doomed=[];
+    for(const side of [0,1]){
+      if(S.pots[side].cmd==='P'){
+        for(const p of S.pcs)if(p.alive&&p.side===1-side&&p.type==='P'&&p.x!==4)doomed.push(p);
+        S.startLog.push('孤卒殘陣：'+SIDE[1-side]+'兵／卒僅保留中央一顆');
+      }
+    }
+    for(const p of doomed){p.alive=false;S.b[idx(p.x,p.y)]=null;}
+    for(const side of [0,1]){
+      if(S.pots[side].glb.indexOf('T')>=0){
+        const arr=S.pcs.filter(p=>p.alive&&p.side===1-side&&p.type==='P');
+        for(let i=arr.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));const t=arr[i];arr[i]=arr[j];arr[j]=t;}
+        const n=Math.min(CFG.GHOSTS,arr.length);
+        for(let i=0;i<n;i++){arr[i].ghost=true;arr[i].ghostBy=side;}
+        S.startLog.push('終止交易：'+SIDE[side]+'在'+SIDE[1-side]+'兵／卒中安插 '+n+' 名內鬼（身份保密）'+(n<CFG.GHOSTS?'；兵卒不足 '+CFG.GHOSTS+' 顆，僅 '+n+' 名':''));
+      }
+    }
+  }
+  startTurn(S,[]);return S;
+}
+function custom(list,o){
+  o=o||{};const S=emptyState();S.mode=o.mode||'normal';
+  if(o.pots)S.pots=[normPots(o.pots[0]),normPots(o.pots[1])];
+  for(const e of list)addPiece(S,e[0],e[1],e[2],e[3],e[4]);
+  S.turn=o.turn||0;if(!o.noStart)startTurn(S,[]);return S;
+}
+
+/* ---------------- RULES：走法產生 ---------------- */
+function genPiece(S,p,out){
+  if(p.stun>0)return;
+  const side=p.side,b=S.b,x=p.x,y=p.y;
+  const ec=S.mode==='cosmic'?S.pots[1-side].cmd:null;
+  const fl=S.mode==='cosmic'&&S.pots[side].glb.indexOf('F')>=0;
+  let cap=true;
+  if((p.type==='E'&&ec==='E')||(p.type==='K'&&ec==='K'))cap=false;
+  const blockedW=(i)=>S.wl[i]!==-1&&S.wl[i]!==side;
+  const step=(nx,ny)=>{
+    if(nx<0||nx>8||ny<0||ny>9)return;const i=ny*9+nx;if(blockedW(i))return;
+    const t=b[i];if(!t)out.push(i);else if(t.side!==side&&cap)out.push(i);
+  };
+  const free=(nx,ny)=>{const i=ny*9+nx;return !b[i]&&!blockedW(i);};
+  switch(p.type){
+    case 'K':for(const d of ORTH){const nx=x+d[0],ny=y+d[1];if(!inB(nx,ny))continue;if(!fl&&!palace(side,nx,ny))continue;step(nx,ny);}break;
+    case 'A':for(const d of DIAG){const nx=x+d[0],ny=y+d[1];if(!inB(nx,ny))continue;if(!fl&&!palace(side,nx,ny))continue;step(nx,ny);}break;
+    case 'E':for(const d of DIAG){const nx=x+2*d[0],ny=y+2*d[1];if(!inB(nx,ny))continue;if(!fl&&!ownHalf(side,ny))continue;if(!free(x+d[0],y+d[1]))continue;step(nx,ny);}break;
+    case 'H':for(const d of HJ){
+      const nx=x+d[0],ny=y+d[1];if(!inB(nx,ny))continue;
+      const lx=Math.abs(d[0])===2?x+d[0]/2:x,ly=Math.abs(d[1])===2?y+d[1]/2:y;
+      if(!free(lx,ly))continue;
+      if(ec==='H'&&!free(x+Math.sign(d[0]),y+Math.sign(d[1])))continue;
+      step(nx,ny);
+    }break;
+    case 'R':{
+      const lim=ec==='R'?CFG.ROOK_LIMIT:99;
+      for(const d of ORTH){let nx=x,ny=y;for(let n=1;n<=lim;n++){nx+=d[0];ny+=d[1];if(!inB(nx,ny))break;const i=ny*9+nx;if(blockedW(i))break;const t=b[i];if(!t){out.push(i);continue;}if(t.side!==side)out.push(i);break;}}
+    }break;
+    case 'C':
+      for(const d of ORTH){let nx=x,ny=y,screen=null;
+        for(;;){nx+=d[0];ny+=d[1];if(!inB(nx,ny))break;const i=ny*9+nx;if(blockedW(i))break;const t=b[i];
+          if(!screen){if(!t)out.push(i);else screen=t;}
+          else if(t){if(t.side!==side&&(ec!=='C'||screen.side===side))out.push(i);break;}
+        }}
+      break;
+    case 'P':{const f=side===0?-1:1;step(x,y+f);if(crossed(side,y)){step(x-1,y);step(x+1,y);}}break;
+    case 'G':for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){if(dx||dy)step(x+dx,y+dy);}break;
+  }
+}
+function kingPos(S,side){for(const p of S.pcs)if(p.alive&&p.type==='K'&&!p.shadow&&p.side===side)return p;return null;}
+function facing(S){
+  const a=kingPos(S,0),c=kingPos(S,1);if(!a||!c||a.x!==c.x)return false;
+  const y0=Math.min(a.y,c.y)+1,y1=Math.max(a.y,c.y);
+  for(let y=y0;y<y1;y++)if(S.b[y*9+a.x])return false;return true;
+}
+function attacked(S,side){
+  const k=kingPos(S,side);if(!k)return false;const ki=k.y*9+k.x;const tmp=[];
+  for(const p of S.pcs){if(!p.alive||p.side===side)continue;tmp.length=0;genPiece(S,p,tmp);if(tmp.indexOf(ki)>=0)return true;}
+  return false;
+}
+function inCheck(S,side){return facing(S)||attacked(S,side);}
+function tryOK(S,p,to){
+  const from=p.y*9+p.x,cap=S.b[to];if(cap)cap.alive=false;
+  S.b[from]=null;S.b[to]=p;const ox=p.x,oy=p.y;p.x=to%9;p.y=(to/9)|0;
+  const bad=inCheck(S,p.side);
+  p.x=ox;p.y=oy;S.b[from]=p;S.b[to]=cap;if(cap)cap.alive=true;return !bad;
+}
+function legalMoves(S,side,limit,capOnly){
+  if(side===undefined)side=S.turn;const res=[],tmp=[];
+  for(const p of S.pcs){
+    if(!p.alive||p.side!==side)continue;tmp.length=0;genPiece(S,p,tmp);
+    for(const to of tmp){
+      const t=S.b[to];if(capOnly&&!t)continue;if(t&&S.kingTurn&&royal(t))continue;
+      if(!tryOK(S,p,to))continue;
+      res.push({k:'move',id:p.id,from:p.y*9+p.x,to:to,ty:p.type});
+      if(limit&&res.length>=limit)return res;
+    }
+  }
+  return res;
+}
+function pieceMatches(p,cm){return cm==='K'?royal(p):p.type===cm;}
+
+/* ---------------- POTENTIALS：技能選項 ---------------- */
+function shadowCands(S,p){
+  const res=[];
+  D8.forEach(function(d){
+    const arr=[];
+    for(let n=1;n<=CFG.SHADOW_RANGE;n++){
+      const x=p.x+d[0]*n,y=p.y+d[1]*n;if(!inB(x,y))break;const i=idx(x,y);
+      if(S.b[i]||(S.wl[i]!==-1&&S.wl[i]!==p.side))break;arr.push(i);
+    }
+    res.push(arr);
+  });
+  return res;
+}
+function shadowReady(S,side){
+  return S.mode==='cosmic'&&S.pots[side].glb.indexOf('S')>=0&&S.cd[side]===0&&S.turn===side&&S.movesLeft===1&&!S.kingTurn&&S.winner===null;
+}
+function shadowValid(S,side,pid,cells){
+  if(!shadowReady(S,side))return false;const p=byId(S,pid);
+  if(!p||p.side!==side||p.stun>0||!cells||!cells.length)return false;
+  const c=shadowCands(S,p);const used={};
+  for(const cell of cells){let di=-1;for(let d=0;d<8;d++)if(c[d].indexOf(cell)>=0){di=d;break;}if(di<0||used[di])return false;used[di]=1;}
+  if(inCheck(S,side)){const r=applyCore(S,{k:'shadow',id:pid,cells:cells});if(inCheck(r.S,side))return false;}
+  return true;
+}
+function skillAvail(S,side,sk){
+  return S.mode==='cosmic'&&S.pots[side].cmd===sk&&!S.used[side]&&S.turn===side&&S.movesLeft===1&&!S.kingTurn&&S.winner===null;
+}
+function skillOptions(S,side,sk,pid,ai){
+  const out=[];const p=byId(S,pid);
+  if(!p||p.side!==side||p.stun>0||!skillAvail(S,side,sk)||!pieceMatches(p,sk))return out;
+  const enemy=q=>q&&q.side!==side&&!royal(q);
+  const mk=a=>{a.k='skill';a.sk=sk;a.id=pid;return a;};
+  const test=a=>{const r=applyCore(S,a);return !inCheck(r.S,side);};
+  const aff=cells=>{const r=[];for(const c of cells){const q=S.b[c];if(enemy(q))r.push(q.id);}return r;};
+  const area3=(tx,ty)=>{const cells=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const x=tx+dx,y=ty+dy;if(inB(x,y))cells.push(idx(x,y));}return cells;};
+  if(sk==='P'){
+    const f=side===0?-1:1,cells=[];
+    for(let d=1;d<=3;d++)for(let dx=-1;dx<=1;dx++){const x=p.x+dx,y=p.y+f*d;if(inB(x,y))cells.push(idx(x,y));}
+    const a=mk({cells:cells,aff:aff(cells),target:idx(p.x,p.y)});
+    if(!(ai&&!a.aff.length)&&test(a))out.push(a);
+  }else if(sk==='C'){
+    for(let t=0;t<90;t++){
+      const cells=area3(t%9,(t/9)|0);const a=mk({target:t,cells:cells,aff:aff(cells)});
+      if(ai&&!a.aff.length)continue;if(test(a))out.push(a);
+    }
+  }else if(sk==='R'){
+    for(const d of ORTH){
+      const path=[];
+      for(let n=1;;n++){
+        const x=p.x+d[0]*n,y=p.y+d[1]*n;if(!inB(x,y))break;const i=idx(x,y);
+        if(S.wl[i]!==-1&&S.wl[i]!==side)break;const q=S.b[i];if(q&&royal(q))break;
+        if(!(q&&q.side===side)){
+          const seg=path.concat([i]);const swept=[];const seen={};
+          const addArea=(cx,cy)=>{for(const c of area3(cx,cy))if(!seen[c]){seen[c]=1;swept.push(c);}};
+          addArea(p.x,p.y);
+          for(const c of seg)addArea(c%9,(c/9)|0);
+          const a=mk({dest:i,target:i,cells:swept,path:path.slice(),aff:aff(swept)});
+          if(!(ai&&!a.aff.length)&&test(a))out.push(a);
+        }
+        path.push(i);
+      }
+    }
+  }else if(sk==='H'){
+    for(const d of HJ){
+      const x=p.x+d[0],y=p.y+d[1];if(!inB(x,y))continue;const i=idx(x,y);
+      if(S.wl[i]!==-1&&S.wl[i]!==side)continue;const q=S.b[i];if(q&&(q.side===side||royal(q)))continue;
+      const cells=[];for(let ey=-1;ey<=1;ey++)for(let ex=-1;ex<=1;ex++){if(!ex&&!ey)continue;const nx=x+ex,ny=y+ey;if(inB(nx,ny))cells.push(idx(nx,ny));}
+      const af=aff(cells);if(q)af.push(q.id);
+      const a=mk({dest:i,target:i,cells:cells,aff:af});
+      if(ai&&!af.length)continue;if(test(a))out.push(a);
+    }
+  }else if(sk==='E'){
+    for(let t=0;t<90;t++){
+      const tx=t%9,ty=(t/9)|0;
+      if(Math.max(Math.abs(tx-p.x),Math.abs(ty-p.y))>CFG.BARRIER_RANGE)continue;
+      if(S.b[t]||S.wl[t]!==-1)continue;
+      const cells=[];for(let dx=-1;dx<=1;dx++){const x=tx+dx;if(!inB(x,ty))continue;const i=idx(x,ty);if(!S.b[i]&&S.wl[i]===-1)cells.push(i);}
+      if(ai){let ok=false;for(const q of S.pcs){if(q.alive&&q.side!==side&&(q.type==='R'||q.type==='C'||q.type==='H')&&Math.max(Math.abs(q.x-tx),Math.abs(q.y-ty))<=1)ok=true;}if(!ok)continue;}
+      out.push(mk({target:t,cells:cells,aff:[]}));
+    }
+  }else if(sk==='A'){
+    for(let t=0;t<90;t++){
+      const tx=t%9,ty=(t/9)|0;
+      if(Math.max(Math.abs(tx-p.x),Math.abs(ty-p.y))>CFG.NET_RANGE)continue;
+      const cells=area3(tx,ty);const af=aff(cells);
+      if(ai&&af.length<2)continue;
+      out.push(mk({target:t,cells:cells,aff:af}));
+    }
+  }else if(sk==='K'){
+    if(royal(p)&&legalMoves(S,side,1).length)out.push(mk({cells:[],aff:[],target:idx(p.x,p.y)}));
+  }
+  return out;
+}
+function exposeOK(S,a){
+  const p=byId(S,a.id);if(!p)return false;
+  const ot=p.type,os=p.side;p.type='G';p.side=1-os;
+  const bad=inCheck(S,1-os);p.type=ot;p.side=os;return !bad;
+}
+function specialActions(S,side,limit,ai){
+  const out=[];
+  if(S.turn!==side||S.movesLeft!==1||S.kingTurn||S.winner!==null)return out;
+  const push=a=>{out.push(a);return limit&&out.length>=limit;};
+  for(const p of S.pcs){
+    if(p.alive&&p.ghost&&p.ghostBy===side&&p.side!==side&&p.type==='P'&&p.stun===0){
+      const a={k:'expose',id:p.id};if(exposeOK(S,a)&&push(a))return out;
+    }
+  }
+  const cm=S.pots[side].cmd;
+  if(S.mode==='cosmic'&&cm&&!S.used[side]&&!(cm==='K'&&limit===1)){
+    for(const p of S.pcs){
+      if(!p.alive||p.side!==side||p.stun>0||!pieceMatches(p,cm))continue;
+      const o=skillOptions(S,side,cm,p.id,ai);
+      for(const a of o)if(push(a))return out;
+    }
+  }
+  if(shadowReady(S,side)){
+    for(const p of S.pcs){
+      if(!p.alive||p.side!==side||p.stun>0)continue;
+      if(ai&&['R','H','C','G'].indexOf(p.type)<0)continue;
+      const c=shadowCands(S,p),cells=[];c.forEach(arr=>{if(arr.length)cells.push(arr[arr.length-1]);});
+      if(!cells.length)continue;
+      const a={k:'shadow',id:p.id,cells:cells};
+      if(inCheck(S,side)&&inCheck(applyCore(S,a).S,side))continue;
+      if(push(a))return out;
+    }
+  }
+  return out;
+}
+function hasAnyAction(S,side){
+  return legalMoves(S,side,1).length>0||specialActions(S,side,1).length>0;
+}
+
+/* ---------------- GAME_STATE：套用行動、回合推進 ---------------- */
+function killP(S,p,ev,why){
+  p.alive=false;S.b[p.y*9+p.x]=null;
+  ev.push({t:'kill',id:p.id,x:p.x,y:p.y,type:p.type,side:p.side,why:why,shadow:p.shadow,ghost:p.ghost});
+}
+function stunP(S,p,n,ev,why){if(p.stun<n)p.stun=n;ev.push({t:'stun',id:p.id,n:n,why:why});}
+function movePiece(S,p,to,ev){
+  S.b[p.y*9+p.x]=null;const fx=p.x,fy=p.y;p.x=to%9;p.y=(to/9)|0;S.b[to]=p;
+  ev.push({t:'move',id:p.id,fx:fx,fy:fy,tx:p.x,ty:p.y});
+}
+function applyCore(S0,a){
+  const S=clone(S0),ev=[],side=S.turn;let consumes=true;
+  if(a.k==='move'){
+    const p=byId(S,a.id),cap=S.b[a.to];
+    if(cap)killP(S,cap,ev,'capture');
+    movePiece(S,p,a.to,ev);
+    if(S.mode==='cosmic'&&p.type==='A'&&S.pots[1-p.side].cmd==='A')S.pend.push(p.id);
+  }else if(a.k==='expose'){
+    const p=byId(S,a.id);p.side=side;p.type='G';p.ghost=false;p.revealed=true;
+    ev.push({t:'expose',id:p.id,x:p.x,y:p.y,side:side});
+  }else if(a.k==='shadow'){
+    const p=byId(S,a.id);
+    for(const c of a.cells){
+      const q=addPiece(S,p.type,p.side,c%9,(c/9)|0,{shadow:true,life:CFG.SHADOW_LIFE,born:S.ply,src:p.id});
+      ev.push({t:'spawn',id:q.id,x:q.x,y:q.y,fx:p.x,fy:p.y,type:q.type,side:q.side});
+    }
+    S.cd[side]=CFG.SHADOW_CD+1;   // 施放回合結束時先扣 1，顯示為 8；之後自己再走完 8 個回合才可再施放
+  }else if(a.k==='skill'){
+    const p=byId(S,a.id);S.used[side]=true;
+    ev.push({t:'skill',sk:a.sk,id:p.id,x:p.x,y:p.y,side:side});
+    const hitCells=()=>{for(const c of a.cells){const q=S.b[c];if(q&&q.side!==side&&!royal(q))killP(S,q,ev,'skill');}};
+    if(a.sk==='P'||a.sk==='C'){hitCells();}
+    else if(a.sk==='R'){hitCells();movePiece(S,p,a.dest,ev);}
+    else if(a.sk==='H'){
+      const q=S.b[a.dest];if(q)killP(S,q,ev,'skill');
+      movePiece(S,p,a.dest,ev);
+      for(const c of a.cells){const z=S.b[c];if(z&&z.side!==side&&!royal(z))stunP(S,z,CFG.STUN_TURNS,ev,'踏月星躍');}
+    }
+    else if(a.sk==='E'){for(const c of a.cells){S.wl[c]=side;S.bars.push({i:c,owner:side,life:CFG.BARRIER_LIFE});}ev.push({t:'barrier',cells:a.cells});}
+    else if(a.sk==='A'){for(const c of a.cells){const z=S.b[c];if(z&&z.side!==side&&!royal(z))stunP(S,z,CFG.STUN_TURNS,ev,'天羅地網');}}
+    else if(a.sk==='K'){S.kingTurn=true;S.movesLeft=CFG.EXTRA_MOVES;consumes=false;}
+  }
+  return {S:S,ev:ev,consumes:consumes};
+}
+function finishTurn(S,side,ev){
+  for(const p of S.pcs){
+    if(!p.alive||p.side!==side)continue;
+    if(p.stun>0)p.stun--;
+    if(p.shadow&&p.born!==S.ply&&p.life>0)p.life--;
+  }
+  S.cd[side]=Math.max(0,S.cd[side]-1);
+  const keep=[];
+  for(const bar of S.bars){
+    if(bar.owner!==side)bar.life--;
+    if(bar.life>0)keep.push(bar);else{S.wl[bar.i]=-1;ev.push({t:'barrierEnd',i:bar.i});}
+  }
+  S.bars=keep;
+  for(const id of S.pend){const q=byId(S,id);if(q){if(q.stun<1)q.stun=1;ev.push({t:'stun',id:q.id,n:1,why:'斷衛令'});}}
+  S.pend=[];
+}
+function nextTurn(S,ev){
+  const side=S.turn;finishTurn(S,side,ev);
+  S.turn=1-side;S.ply++;S.movesLeft=1;S.kingTurn=false;startTurn(S,ev);
+}
+function startTurn(S,ev){
+  const side=S.turn;
+  for(const p of S.pcs){
+    if(p.alive&&p.side===side&&p.shadow&&p.life<=0){
+      const i=p.y*9+p.x;p.alive=false;S.b[i]=null;
+      if(inCheck(S,1-side)){p.alive=true;S.b[i]=p;}   // 安全延遲：消散會讓對手將帥被吃時，延後一回合
+      else ev.push({t:'kill',id:p.id,x:p.x,y:p.y,type:p.type,side:p.side,why:'expire',shadow:true});
+    }
+  }
+  if(S.winner!==null)return;
+  if(!hasAnyAction(S,side)){
+    const chk=inCheck(S,side);
+    if(!chk&&S.pcs.some(p=>p.alive&&p.side===side&&p.stun>0)){
+      ev.push({t:'pass',side:side});finishTurn(S,side,ev);S.turn=1-side;S.ply++;S.movesLeft=1;S.kingTurn=false;startTurn(S,ev);return;
+    }
+    S.winner=1-side;S.reason=chk?'將死':'困斃（無合法行動判負）';
+  }
+}
+function applyAction(S0,a){
+  const r=applyCore(S0,a),S=r.S,ev=r.ev,side=S0.turn;
+  if(r.consumes){
+    S.movesLeft-=1;
+    if(S.movesLeft>0){if(legalMoves(S,side,1).length)return {S:S,ev:ev};S.movesLeft=0;}
+    nextTurn(S,ev);
+  }
+  return {S:S,ev:ev};
+}
+function isLegalAction(S,a){
+  if(!a||S.winner!==null)return false;const side=S.turn;
+  if(a.k==='move')return legalMoves(S,side).some(m=>m.id===a.id&&m.to===a.to);
+  if(a.k==='expose')return specialActions(S,side).some(x=>x.k==='expose'&&x.id===a.id);
+  if(a.k==='skill')return skillOptions(S,side,a.sk,a.id).some(o=>o.target===a.target&&o.dest===a.dest);
+  if(a.k==='shadow')return shadowValid(S,side,a.id,a.cells);
+  return false;
+}
+function hash(S){
+  let s=S.turn+':'+S.movesLeft+':';
+  for(let i=0;i<90;i++){const p=S.b[i];s+=p?(p.side+p.type+(p.shadow?'s'+p.life:'')+(p.stun?'z'+p.stun:'')+(p.ghost?'g':'')):'.';}
+  return s+'|'+S.wl.join('')+S.cd.join('')+S.used.join('');
+}
+/* 對 AI 隱藏它不應知道的內鬼資料 */
+function sanitize(S,viewer){
+  const N=clone(S);
+  for(const p of N.pcs)if(p.ghost&&p.ghostBy!==viewer){p.ghost=false;p.ghostBy=-1;}
+  return N;
+}
+function serial(S){const t=Object.assign({},S);t.b=null;t.pcs=S.pcs.filter(p=>p.alive);return t;}
+function fix(S){S.b=new Array(90).fill(null);for(const p of S.pcs)if(p.alive)S.b[p.y*9+p.x]=p;return S;}
+
+/* ---------------- AI：評估、迭代加深 Alpha-Beta ---------------- */
+function pieceScore(p){
+  let v=CFG.VAL[p.type]||0;const cx=4-Math.abs(p.x-4),adv=p.side===0?9-p.y:p.y;
+  switch(p.type){
+    case 'P':v+=adv*8+(crossed(p.side,p.y)?60:0)+cx*3;break;
+    case 'H':v+=cx*7+(adv>2?10:0);break;
+    case 'R':v+=cx*3+adv*2;break;
+    case 'C':v+=cx*4;break;
+    case 'A':case 'E':v+=cx*2;break;
+    case 'G':v+=cx*4+adv*3;break;
+  }
+  if(p.shadow)v*=CFG.SHADOW_FACTOR*(0.5+0.5*Math.max(0,p.life)/CFG.SHADOW_LIFE);
+  if(p.stun>0)v*=0.75;
+  return v;
+}
+function evalS(S,persp){
+  let sc=0;
+  for(const p of S.pcs){if(!p.alive)continue;sc+=(p.side===persp?1:-1)*pieceScore(p);}
+  return sc;
+}
+function orderMoves(S,mv){
+  for(const m of mv){const t=S.b[m.to];m.o=t?(10000+(CFG.VAL[t.type]||0)*10-(CFG.VAL[m.ty]||0)):0;}
+  mv.sort((a,b)=>b.o-a.o);return mv;
+}
+function termScore(S,ply){return S.winner==='draw'?0:(S.winner===S.turn?CFG.MATE-ply:-CFG.MATE+ply);}
+function qs(S,alpha,beta,ctx,ply,qd){
+  if(S.winner!==null)return termScore(S,ply);
+  const stand=evalS(S,S.turn);if(qd<=0)return stand;
+  if(stand>=beta)return stand;if(stand>alpha)alpha=stand;
+  const mv=orderMoves(S,legalMoves(S,S.turn,0,true));
+  for(const m of mv){
+    const N=applyAction(S,m).S;
+    const sc=N.turn===S.turn?qs(N,alpha,beta,ctx,ply+1,qd-1):-qs(N,-beta,-alpha,ctx,ply+1,qd-1);
+    if(sc>=beta)return sc;if(sc>alpha)alpha=sc;
+  }
+  return alpha;
+}
+function search(S,d,alpha,beta,ctx,ply){
+  if(S.winner!==null)return termScore(S,ply);
+  if(d<=0)return qs(S,alpha,beta,ctx,ply,CFG.QS_DEPTH);
+  if((++ctx.nodes&127)===0&&Date.now()>ctx.end)ctx.abort=true;
+  if(ctx.abort)return 0;
+  const mv=legalMoves(S,S.turn);if(!mv.length)return -CFG.MATE+ply;
+  orderMoves(S,mv);let best=-1e9;
+  for(const m of mv){
+    const N=applyAction(S,m).S;
+    const sc=N.turn===S.turn?search(N,d-1,alpha,beta,ctx,ply+1):-search(N,d-1,-beta,-alpha,ctx,ply+1);
+    if(ctx.abort)return 0;
+    if(sc>best){best=sc;if(sc>alpha){alpha=sc;if(alpha>=beta)break;}}
+  }
+  return best;
+}
+function penalty(a){
+  if(a.k==='skill')return a.sk==='K'?CFG.SKILL_PENALTY*1.5:CFG.SKILL_PENALTY;
+  if(a.k==='shadow')return 40;if(a.k==='expose')return 20;return 0;
+}
+function chooseAction(S,opts){
+  opts=opts||{};const t0=Date.now(),side=S.turn;
+  if(S.winner!==null)return null;
+  const cfg=CFG.AI[opts.diff]||CFG.AI.std;
+  const ms=opts.ms||cfg.ms,maxD=opts.depth||cfg.depth,noise=opts.noise!==undefined?opts.noise:cfg.noise;
+  const ctx={nodes:0,end:Infinity,abort:false};
+  let roots=orderMoves(S,legalMoves(S,side));
+  if(S.mode==='cosmic'){
+    const sp=specialActions(S,side,0,true),sc=[];
+    for(const a of sp){const r=applyAction(S,a);sc.push({a:a,s:evalS(r.S,side)-penalty(a)});}
+    sc.sort((x,y)=>y.s-x.s);
+    for(const e of sc.slice(0,8)){e.a.pen=penalty(e.a);roots.push(e.a);}
+  }
+  if(!roots.length)return null;
+  let best=roots[0],bestScore=0,doneDepth=0,lastScores=null;
+  for(let d=1;d<=maxD;d++){
+    ctx.end=d===1?Infinity:t0+ms;let alpha=-1e9;const scores=[];let complete=true;
+    for(const a of roots){
+      const pen=a.pen||0,N=applyAction(S,a).S,al=noise?-1e9:alpha;let sc;
+      if(N.turn===S.turn)sc=search(N,d-1,al+pen,1e9,ctx,1);
+      else sc=-search(N,d-1,-1e9,-(al+pen),ctx,1);
+      if(ctx.abort){complete=false;break;}
+      sc-=pen;scores.push({a:a,s:sc});if(sc>alpha)alpha=sc;
+    }
+    if(!complete)break;
+    scores.sort((x,y)=>y.s-x.s);roots=scores.map(e=>e.a);
+    best=scores[0].a;bestScore=scores[0].s;doneDepth=d;lastScores=scores;
+    if(Math.abs(bestScore)>CFG.MATE-100)break;
+    if(Date.now()>t0+ms)break;
+  }
+  if(noise&&lastScores){
+    const pool=lastScores.filter(e=>e.s>=bestScore-noise);
+    best=pool[Math.floor(Math.random()*pool.length)].a;
+  }
+  return {action:best,score:bestScore,depth:doneDepth,nodes:ctx.nodes,ms:Date.now()-t0};
+}
+
+return {CFG:CFG,NAMES:NAMES,TNAME:TNAME,SIDE:SIDE,PIECE_INFO:PIECE_INFO,CMD:CMD,GLB:GLB,D8:D8,HJ:HJ,
+  idx:idx,inB:inB,royal:royal,crossed:crossed,palace:palace,
+  newGame:newGame,custom:custom,clone:clone,byId:byId,legalMoves:legalMoves,genPiece:genPiece,inCheck:inCheck,facing:facing,
+  specialActions:specialActions,skillOptions:skillOptions,skillAvail:skillAvail,shadowCands:shadowCands,shadowReady:shadowReady,shadowValid:shadowValid,
+  pieceMatches:pieceMatches,applyAction:applyAction,applyCore:applyCore,isLegalAction:isLegalAction,hasAnyAction:hasAnyAction,
+  hash:hash,sanitize:sanitize,serial:serial,fix:fix,chooseAction:chooseAction,evalS:evalS,pieceScore:pieceScore,
+  refresh:function(S){startTurn(S,[]);return S;},addPiece:addPiece,emptyState:emptyState,kingPos:kingPos};
+})();
+</script>
+
+<script type="module">
+/* =====================================================================
+   MODULE A：CONFIG(UI) / GAME_STATE 控制器 / AUDIO / VIEWPORT / AI 橋接 / TESTS
+   所有 UI 字體永久不低於 16px，禁止利用整體縮放間接縮小文字。
+   ===================================================================== */
+const ENGINE_SRC=document.getElementById('engine').textContent;
+const XQ=new Function(ENGINE_SRC+'\n;return XQ;')();
+const $=id=>document.getElementById(id);
+
+/* ---------- CONFIG（渲染／介面） ---------- */
+const QUAL={
+  low:{name:'流暢',dpr:1,shadow:false,sm:512,parts:.45,frag:.4},
+  mid:{name:'標準',dpr:1.5,shadow:true,sm:1024,parts:1,frag:1},
+  high:{name:'極致',dpr:2,shadow:true,sm:2048,parts:1.6,frag:1.6}
+};
+const PART_CAP=800,RING_CAP=14;
+const CHANGELOG=[
+  {v:'1.0.2',d:'移除設定「效果與操作」6 個開關，走子需確認改為強制開啟且不再顯示；圖鑑移除確認表 C；破陣長虹改為無距離限制，衝鋒時自身 3x3 範圍內敵棋也被擊毀；形影暫離由 3 回合降為 2 回合。'},
+  {v:'1.0.1',d:'初版：完整象棋規則引擎、宇宙模式（7 統領＋3 全體潛能）、AI（迭代加深 Alpha-Beta／Web Worker）、R3F 3D 場景、Rapier 碎片物理、圖鑑與規則測試。'}
+];
+const wx=x=>x-4, wz=y=>y-4.5;
+
+/* ---------- 函式庫（動態載入，便於顯示進度與錯誤） ---------- */
+let React,ReactDOMClient,HTM,THREE,R3F,RAPIER,html;
+const useState=(...a)=>React.useState(...a);
+const useEffect=(...a)=>React.useEffect(...a);
+const useRef=(...a)=>React.useRef(...a);
+const useMemo=(...a)=>React.useMemo(...a);
+const useFrame=(...a)=>R3F.useFrame(...a);
+const useThree=(...a)=>R3F.useThree(...a);
+
+/* ---------- 設定 ---------- */
+const SKEY='galaxy-xiangqi-settings-v1';
+function loadSettings(){
+  const def={quality:'mid',reduceMotion:false,haptics:true,lowParticles:false,noShake:false,sound:true,confirmMove:true};
+  try{return Object.assign(def,JSON.parse(localStorage.getItem(SKEY)||'{}'));}catch(e){return def;}
+}
+function saveSettings(){try{localStorage.setItem(SKEY,JSON.stringify(store.settings));}catch(e){}}
+
+/* ---------- 全域狀態（簡易 store） ---------- */
+const store={
+  screen:'menu',panel:null,sheet:null,
+  cfg:{mode:'normal',diff:'std',pot:{cmd:'P',glb:['F','S']}},
+  settings:loadSettings(),
+  game:null,view:null,ui:{m:'idle'},busy:false,thinking:false,
+  fading:[],fresh:new Set(),cine:null,banner:null,toast:null,hop:null,
+  timeScale:1,shake:0,vt:0,listeners:new Set(),qNote:'',modalClosed:false,tests:null,fsFail:false
+};
+function emit(){store.listeners.forEach(f=>f());}
+function useStore(){
+  const st=useState(0);
+  useEffect(()=>{const f=()=>st[1](n=>n+1);store.listeners.add(f);return()=>{store.listeners.delete(f);};},[]);
+  return store;
+}
+let toastTimer=0;
+function toast(msg,ms){store.toast={msg:msg};emit();clearTimeout(toastTimer);toastTimer=setTimeout(()=>{store.toast=null;emit();},ms||2200);}
+function applySettings(){document.documentElement.classList.toggle('reduce',!!store.settings.reduceMotion);saveSettings();emit();}
+
+/* ---------- AUDIO（程序化音效） ---------- */
+const AU={
+  ctx:null,
+  unlock(){try{if(!this.ctx){const C=window.AudioContext||window.webkitAudioContext;if(C)this.ctx=new C();}if(this.ctx&&this.ctx.state==='suspended')this.ctx.resume();}catch(e){}},
+  tone(f,d,type,vol,slide,delay){
+    if(!this.ctx||!store.settings.sound)return;const t=this.ctx.currentTime+(delay||0);
+    const o=this.ctx.createOscillator(),g=this.ctx.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);
+    if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,f+slide),t+d);
+    g.gain.setValueAtTime(vol||.12,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);
+    o.connect(g);g.connect(this.ctx.destination);o.start(t);o.stop(t+d+.03);
+  },
+  noise(d,vol,hp,delay){
+    if(!this.ctx||!store.settings.sound)return;const c=this.ctx,n=Math.floor(c.sampleRate*d);
+    const buf=c.createBuffer(1,n,c.sampleRate),ch=buf.getChannelData(0);for(let i=0;i<n;i++)ch[i]=(Math.random()*2-1)*(1-i/n);
+    const s=c.createBufferSource();s.buffer=buf;const f=c.createBiquadFilter();f.type='highpass';f.frequency.value=hp||800;
+    const g=c.createGain();g.gain.value=vol||.2;s.connect(f);f.connect(g);g.connect(c.destination);s.start(c.currentTime+(delay||0));
+  }
+};
+const SFX={
+  select(){AU.tone(660,.08,'triangle',.1);},
+  move(){AU.tone(220,.09,'square',.07,-60);AU.noise(.05,.08,2000);},
+  capture(){AU.noise(.25,.25,300);AU.tone(120,.25,'sawtooth',.12,-60);},
+  skill(){AU.tone(330,.6,'sawtooth',.08,660);AU.tone(660,.7,'sine',.09,880,.1);},
+  boom(){AU.noise(.7,.35,80);AU.tone(70,.6,'sine',.3,-40);},
+  arrow(){AU.noise(.12,.12,3000);},
+  reveal(){AU.tone(180,.7,'sine',.14,500);AU.tone(240,.7,'triangle',.1,-100,.15);},
+  shadow(){AU.tone(880,.5,'sine',.08,-500);AU.tone(660,.5,'triangle',.08,-300,.1);},
+  check(){AU.tone(520,.14,'square',.1);AU.tone(390,.2,'square',.1,0,.15);},
+  win(){[523,659,784,1046].forEach((f,i)=>AU.tone(f,.35,'triangle',.12,0,i*.12));},
+  lose(){[392,330,262,196].forEach((f,i)=>AU.tone(f,.4,'triangle',.1,0,i*.15));}
+};
+function buzz(ms){if(store.settings.haptics&&navigator.vibrate){try{navigator.vibrate(ms);}catch(e){}}}
+
+/* ---------- VFX 資料池（由 R3F 的 VFX 元件繪製；使用物件池與 Instancing） ---------- */
+const FX={
+  parts:[],rings:[],arrows:[],afters:[],beams:[],
+  q(){return (store.settings.lowParticles?.5:1)*QUAL[store.settings.quality].parts;},
+  burst(x,y,z,n,col,speed,life,size,grav,spread){
+    const N=Math.max(1,Math.round(n*FX.q()));speed=speed||3;life=life||.8;size=size||.08;spread=spread||1;
+    for(let i=0;i<N;i++){
+      if(FX.parts.length>=PART_CAP)break;
+      const a=Math.random()*6.283,e=(Math.random()*.9+.1)*spread,sp=speed*(.4+Math.random()*.8);
+      FX.parts.push({x:x,y:y,z:z,vx:Math.cos(a)*Math.cos(e)*sp,vy:Math.sin(e)*sp*1.2+speed*.2,vz:Math.sin(a)*Math.cos(e)*sp,
+        life:life*(.6+Math.random()*.6),max:life,size:size*(.6+Math.random()*.8),col:col,grav:grav===undefined?6:grav});
+    }
+  },
+  spiral(x,z,col,n){
+    const N=Math.max(1,Math.round(n*FX.q()));
+    for(let i=0;i<N;i++){
+      if(FX.parts.length>=PART_CAP)break;const a=i/N*12.566,r=.5+Math.random()*.3;
+      FX.parts.push({x:x+Math.cos(a)*r,y:.1,z:z+Math.sin(a)*r,vx:-Math.sin(a)*1.6,vy:2.2+Math.random()*1.6,vz:Math.cos(a)*1.6,life:1.2,max:1.2,size:.1,col:col,grav:-.5});
+    }
+  },
+  ring(x,y,z,col,r1,dur,w){FX.rings.push({x:x,y:y,z:z,col:col,r1:r1,t:0,dur:dur||.7,w:w||1});if(FX.rings.length>RING_CAP)FX.rings.shift();},
+  arrow(o){FX.arrows.push(Object.assign({t:0,dur:.5,done:false,age:0},o));if(FX.arrows.length>40)FX.arrows.shift();},
+  after(o){FX.afters.push(Object.assign({t:0,dur:.7},o));if(FX.afters.length>16)FX.afters.shift();},
+  beam(o){FX.beams.push(Object.assign({t:0,dur:1.1},o));if(FX.beams.length>6)FX.beams.shift();}
+};
+
+/* ---------- VIEWPORT：9:16 舞台，以 contain 放入扣除安全區後的可用矩形 ---------- */
+function layoutStage(){
+  const cs=getComputedStyle($('safeProbe'));
+  const st=parseFloat(cs.paddingTop)||0,sr=parseFloat(cs.paddingRight)||0,sb=parseFloat(cs.paddingBottom)||0,sl=parseFloat(cs.paddingLeft)||0;
+  const vv=window.visualViewport;
+  const W=vv?vv.width:window.innerWidth,H=vv?vv.height:window.innerHeight;
+  const ox=vv?vv.offsetLeft:0,oy=vv?vv.offsetTop:0;
+  const aw=Math.max(200,W-sl-sr),ah=Math.max(300,H-st-sb);
+  let w=Math.min(aw,ah*9/16);w=Math.floor(w);const h=Math.floor(w*16/9);
+  const s=$('stage').style;
+  s.width=w+'px';s.height=h+'px';
+  s.left=Math.round(ox+sl+(aw-w)/2)+'px';s.top=Math.round(oy+st+(ah-h)/2)+'px';
+  document.documentElement.style.setProperty('--stage-w',w+'px');
+}
+function initViewport(){
+  layoutStage();
+  window.addEventListener('resize',layoutStage);window.addEventListener('orientationchange',()=>setTimeout(layoutStage,150));
+  if(window.visualViewport){window.visualViewport.addEventListener('resize',layoutStage);window.visualViewport.addEventListener('scroll',layoutStage);}
+  document.addEventListener('fullscreenchange',()=>{setTimeout(layoutStage,100);emit();});
+  document.addEventListener('webkitfullscreenchange',()=>{setTimeout(layoutStage,100);emit();});
+  document.addEventListener('touchmove',e=>{if(e.target&&e.target.closest&&!e.target.closest('.panel-b,.menu,.log,.tabs,.sheet'))e.preventDefault();},{passive:false});
+}
+function isFullscreen(){return !!(document.fullscreenElement||document.webkitFullscreenElement);}
+function canFullscreen(){const el=document.documentElement;return !!(el.requestFullscreen||el.webkitRequestFullscreen);}
+function enterFullscreen(){
+  try{const el=document.documentElement,f=el.requestFullscreen||el.webkitRequestFullscreen;if(f){const r=f.call(el);if(r&&r.catch)r.catch(()=>{store.fsFail=true;emit();});}}catch(e){store.fsFail=true;}
+  try{if(screen.orientation&&screen.orientation.lock)screen.orientation.lock('portrait').catch(()=>{});}catch(e){}
+}
+
+/* ---------- AI 橋接：內嵌 Web Worker（Blob），失敗時退回主執行緒小預算搜尋 ---------- */
+let worker=null,workerSeq=0;const waiting=new Map();
+function getWorker(){
+  if(worker)return worker;
+  try{
+    const src=ENGINE_SRC+'\n;self.onmessage=function(e){var d=e.data;try{XQ.fix(d.S);var r=XQ.chooseAction(d.S,d.opts);self.postMessage({id:d.id,r:r});}catch(err){self.postMessage({id:d.id,err:String(err&&err.stack||err)});}};';
+    const url=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));
+    worker=new Worker(url);
+    worker.onmessage=e=>{const w=waiting.get(e.data.id);if(w){waiting.delete(e.data.id);clearTimeout(w.to);if(e.data.err)w.fb();else w.res(e.data.r);}};
+    worker.onerror=()=>{try{worker.terminate();}catch(e){}worker=null;waiting.forEach(w=>w.fb());waiting.clear();};
+  }catch(e){worker=null;}
+  return worker;
+}
+function askAI(S,opts){
+  return new Promise((res,rej)=>{
+    const cfg=XQ.CFG.AI[opts.diff]||XQ.CFG.AI.std;
+    const fallback=()=>{setTimeout(()=>{try{res(XQ.chooseAction(XQ.clone(S),Object.assign({},opts,{ms:Math.min(cfg.ms,700),depth:Math.min(3,cfg.depth)})));}catch(e){rej(e);}},30);};
+    const w=getWorker();if(!w){fallback();return;}
+    const id=++workerSeq;
+    const to=setTimeout(()=>{waiting.delete(id);try{worker&&worker.terminate();}catch(e){}worker=null;fallback();},cfg.ms+6000);
+    waiting.set(id,{res:res,fb:()=>{clearTimeout(to);fallback();},to:to});
+    try{w.postMessage({id:id,S:XQ.serial(S),opts:opts});}catch(e){waiting.delete(id);clearTimeout(to);fallback();}
+  });
+}
+
+/* ---------- 文字輔助 ---------- */
+function pname(p){if(p.type==='G')return '鬼';return (p.shadow?'影·':'')+XQ.NAMES[p.type][p.side];}
+const cstr=i=>'('+(i%9)+','+((i/9)|0)+')';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const waitV=s=>new Promise(res=>{
+  const t=store.vt+s,rt=performance.now()+s*4000+900;
+  const f=()=>{if(store.vt>=t||performance.now()>rt)res();else requestAnimationFrame(f);};f();
+});
+function randPots(){
+  const cm=Object.keys(XQ.CMD),gl=['T','F','S'].sort(()=>Math.random()-.5).slice(0,2);
+  return {cmd:cm[Math.floor(Math.random()*cm.length)],glb:gl};
+}
+
+/* ---------- GAME_STATE：建立棋局／行動／悔棋 ---------- */
+function newMatch(){
+  const c=store.cfg;let pots=[null,null];
+  if(c.mode==='cosmic')pots=[{cmd:c.pot.cmd,glb:c.pot.glb.slice()},randPots()];
+  const seed=(Math.random()*2147483647)|0;
+  const S=XQ.newGame({mode:c.mode,pots:pots,seed:seed});
+  const g={S:S,pots:pots,seed:seed,hist:[{S:S,logLen:S.startLog.length,hl:1}],log:S.startLog.slice(),hashes:[XQ.hash(S)],aiStats:null,token:Math.random(),last:null};
+  store.game=g;store.view=S;store.ui={m:'idle'};store.busy=false;store.thinking=false;store.fading=[];store.fresh=new Set();
+  store.cine=null;store.banner=null;store.timeScale=1;store.modalClosed=false;store.sheet=null;store.panel=null;
+  FX.parts.length=0;FX.rings.length=0;FX.arrows.length=0;FX.afters.length=0;FX.beams.length=0;
+  emit();
+}
+function startGame(){
+  AU.unlock();enterFullscreen();
+  newMatch();store.screen='game';emit();
+  if(store.cfg.mode==='cosmic')setTimeout(()=>toast('對手潛能已公開：'+potText(store.game.pots[1]),3200),400);
+}
+function potText(pt){
+  if(!pt||!pt.cmd)return '無';
+  return XQ.CMD[pt.cmd].name+'・'+pt.glb.map(k=>XQ.GLB[k].name).join('・');
+}
+function describeAction(S0,a,ev){
+  const who=XQ.SIDE[S0.turn],tn='[第'+(Math.floor(S0.ply/2)+1)+'回合] ',out=[];
+  if(a.k==='move'){
+    const p=XQ.byId(S0,a.id),cap=S0.b[a.to];
+    out.push(tn+who+' '+pname(p)+' '+cstr(a.from)+'→'+cstr(a.to)+(cap?'，吃 '+pname(cap):''));
+  }else if(a.k==='expose'){
+    out.push(tn+who+' 揭露內鬼 '+cstr(XQ.byId(S0,a.id).y*9+XQ.byId(S0,a.id).x)+'：該兵卒現形為「鬼」，轉為'+who+'控制');
+  }else if(a.k==='shadow'){
+    out.push(tn+who+' 施放【形影暫離】：生成 '+a.cells.length+' 個影子（壽命 '+XQ.CFG.SHADOW_LIFE+' 回合，冷卻 '+XQ.CFG.SHADOW_CD+' 回合）');
+  }else if(a.k==='skill'){
+    const kc=ev.filter(e=>e.t==='kill').length,sc=ev.filter(e=>e.t==='stun'&&e.why!=='斷衛令').length;
+    out.push(tn+who+' 發動【'+XQ.CMD[a.sk].skill+'】'+(kc?'：擊毀 '+kc+' 子':'')+(sc?'：定身 '+sc+' 子':'')+(a.sk==='K'?'：獲得額外行動':''));
+  }
+  for(const e of ev){
+    if(e.t==='kill'&&e.why==='expire')out.push('　影子消散：'+XQ.SIDE[e.side]+XQ.NAMES[e.type][e.side]+'影');
+    if(e.t==='pass')out.push('　'+XQ.SIDE[e.side]+'可動棋子皆被定身，跳過回合');
+    if(e.t==='stun'&&e.why==='斷衛令')out.push('　斷衛令：仕／士完成移動後定身 1 回合');
+  }
+  return out;
+}
+
+/* ---------- 演出：鏡頭、慢動作、特效與規則結算 ---------- */
+let fk=1;
+function addFade(e,delay,from){
+  store.fading.push({key:fk++,p:{id:e.id,type:e.type,side:e.side,x:e.x,y:e.y,shadow:!!e.shadow,life:0,stun:0,ghost:false,revealed:e.type==='G'},
+    t1:store.vt+delay,why:e.why,fx:from?from.x:null,fz:from?from.z:null});
+}
+function onFadeEnd(f){
+  const x=wx(f.p.x),z=wz(f.p.y),col=f.p.side===0?0xff8d95:0x4cc9d6;
+  if(f.why==='expire'){FX.burst(x,.4,z,18,0x7fe0ff,1.6,.9,.07,-1);return;}
+  FX.burst(x,.3,z,18,col,3.2,.8,.08,8);FX.burst(x,.3,z,8,0xffe9a0,2.4,.6,.06,8);
+  if(PHYS.ready)PHYS.spawn(x,z,f.p.side,f.fx,f.fz,f.why==='skill');
+  buzz(f.why==='skill'?30:15);
+}
+async function cineStart(x,z,title,sub,dist){
+  const fast=store.settings.reduceMotion;
+  store.cine=fast?null:{x:x,z:z,dist:dist||4.8};store.banner={title:title,sub:sub};emit();
+  await waitV(fast?.25:.85);
+}
+async function playAction(S0,S1,a,ev){
+  const fast=store.settings.reduceMotion;
+  store.fresh=new Set(ev.filter(e=>e.t==='spawn').map(e=>e.id));
+  const expire=ev.filter(e=>e.t==='kill'&&e.why==='expire');
+  const fadeExpire=d=>{for(const e of expire)addFade(e,d,null);};
+  if(a.k==='move'){
+    const mv=ev.find(e=>e.t==='move'),from={x:wx(mv.fx),z:wz(mv.fy)};
+    const caps=ev.filter(e=>e.t==='kill'&&e.why==='capture');
+    store.view=S1;for(const k of caps)addFade(k,.3,from);fadeExpire(.8);emit();
+    SFX.move();if(caps.length){setTimeout(()=>SFX.capture(),260);store.shake=Math.max(store.shake,.5);}
+    await waitV(caps.length?.8:.55);
+  }else if(a.k==='skill')await playSkill(S0,S1,a,ev,fadeExpire);
+  else if(a.k==='shadow')await playShadow(S0,S1,a,ev,fadeExpire);
+  else if(a.k==='expose')await playExpose(S0,S1,a,ev,fadeExpire);
+  store.fresh=new Set();
+}
+async function playShadow(S0,S1,a,ev,fadeExpire){
+  const p0=XQ.byId(S0,a.id),px=wx(p0.x),pz=wz(p0.y),fast=store.settings.reduceMotion;
+  store.view=S0;emit();
+  await cineStart(px,pz,'形影暫離','生成 '+a.cells.length+' 個影子・各自壽命 '+XQ.CFG.SHADOW_LIFE+' 回合',4.6);
+  store.timeScale=fast?1:.45;SFX.shadow();
+  FX.ring(px,.05,pz,0x7fe0ff,2.4,1,1);FX.ring(px,.05,pz,0xb79cff,1.6,1.2,1);
+  for(const e of ev.filter(e=>e.t==='spawn')){FX.burst(wx(e.x),.4,wz(e.y),16,0x7fe0ff,1.8,1,.07,-1);}
+  store.view=S1;fadeExpire(1.2);emit();
+  await waitV(1.1);
+  store.timeScale=1;store.cine=null;emit();await waitV(fast?.1:.6);store.banner=null;
+  toast('影子已生成，各自獨立計時；冷卻 '+XQ.CFG.SHADOW_CD+' 回合');
+}
+async function playExpose(S0,S1,a,ev,fadeExpire){
+  const p0=XQ.byId(S0,a.id),px=wx(p0.x),pz=wz(p0.y),fast=store.settings.reduceMotion;
+  store.view=S0;emit();
+  await cineStart(px,pz,'內鬼現形','終止交易',4.4);
+  store.timeScale=fast?1:.45;SFX.reveal();buzz(40);
+  FX.spiral(px,pz,0xb79cff,50);FX.ring(px,.05,pz,0x9a7cf2,2.2,1.1,1);FX.ring(px,.05,pz,0xff7bd8,1.4,1.3,1);
+  store.view=S1;fadeExpire(1.2);emit();
+  await waitV(1.2);
+  store.timeScale=1;store.cine=null;emit();await waitV(fast?.1:.6);store.banner=null;
+  toast('「鬼」轉為你控制：周圍八方向各一格');
+}
+async function playSkill(S0,S1,a,ev,fadeExpire){
+  const fast=store.settings.reduceMotion,info=XQ.CMD[a.sk];
+  const p0=XQ.byId(S0,a.id),side=p0.side,px=wx(p0.x),pz=wz(p0.y);
+  const kills=ev.filter(e=>e.t==='kill'&&e.why==='skill');
+  store.view=S0;store.hop=null;emit();
+  await cineStart(px,pz,info.skill,info.name,a.sk==='C'?6:4.8);
+  store.timeScale=fast?1:.4;SFX.skill();
+  const kd=(e,t)=>addFade(e,t,{x:px,z:pz});
+  const hitAt={};let total=1.2;
+  const col=side===0?0xff9aa5:0x6fdcf0;
+  if(a.sk==='P'){
+    a.cells.forEach((c,i)=>{
+      const cx=wx(c%9),cz=wz((c/9)|0),dl=i*.06;hitAt[c]=dl+.5;
+      FX.arrow({sx:px,sy:.8,sz:pz,tx:cx,ty:.25,tz:cz,t:-dl,dur:.5,
+        hit:()=>{FX.burst(cx,.3,cz,9,0xffe9a0,2.4,.5,.06,6);FX.ring(cx,.04,cz,0xffd27a,.5,.4,1);SFX.arrow();}});
+    });
+    for(const e of kills)kd(e,hitAt[e.y*9+e.x]||.7);
+    total=a.cells.length*.06+1.2;
+  }else if(a.sk==='C'){
+    const tx=wx(a.target%9),tz=wz((a.target/9)|0);
+    FX.beam({x:tx,z:tz,col:0xffa24a,t:-.35,dur:1.2});
+    setTimeout(()=>{},0);
+    const boom=()=>{FX.ring(tx,.05,tz,0xff9a4a,3.4,.9,1);FX.ring(tx,.05,tz,0xffd27a,2.4,.8,1);FX.ring(tx,.05,tz,0xff5a7a,1.5,.7,1);
+      FX.burst(tx,.4,tz,70,0xffb14a,5,1,.12,7);FX.burst(tx,.6,tz,30,0xff5a7a,3,.9,.1,5);SFX.boom();store.shake=1.2;buzz(60);};
+    let fired=false;const iv=setInterval(()=>{if(!fired&&store.vt>=vt0+.35){fired=true;boom();clearInterval(iv);}},16);const vt0=store.vt;
+    for(const e of kills)kd(e,.45);
+    total=1.7;
+  }else if(a.sk==='R'){
+    const path=a.path.concat([a.dest]);
+    path.forEach((c,j)=>{FX.after({x:wx(c%9),z:wz((c/9)|0),col:0x7fe0ff,t:-j*.07,dur:.8});hitAt[c]=.15+j*.07;});
+    for(const e of kills)kd(e,hitAt[e.y*9+e.x]||.4);
+    const dx=wx(a.dest%9),dz=wz((a.dest/9)|0);
+    setTimeout(()=>{},0);
+    FX.ring(px,.05,pz,0x7fe0ff,1.5,.6,1);
+    const vt0=store.vt;let fired=false;
+    const iv=setInterval(()=>{if(!fired&&store.vt>=vt0+.15+path.length*.07){fired=true;clearInterval(iv);FX.ring(dx,.05,dz,0xffffff,2.6,.8,1);FX.ring(dx,.05,dz,0x47c8f5,1.8,.7,1);FX.burst(dx,.4,dz,40,0x9fe9ff,4.5,.8,.09,5);SFX.boom();store.shake=.8;}},16);
+    total=path.length*.07+1.2;
+  }else if(a.sk==='H'){
+    const dx=wx(a.dest%9),dz=wz((a.dest/9)|0);
+    store.hop={id:a.id,h:1.4,dur:.65};
+    for(const e of kills)kd(e,.62);
+    const vt0=store.vt;let fired=false;
+    const iv=setInterval(()=>{if(!fired&&store.vt>=vt0+.62){fired=true;clearInterval(iv);FX.ring(dx,.05,dz,0xffe08a,3,.9,1);FX.ring(dx,.05,dz,0xb79cff,2,.8,1);FX.burst(dx,.3,dz,50,0xffe08a,4,.9,.1,5);SFX.boom();store.shake=.9;buzz(40);}},16);
+    total=1.5;
+  }else if(a.sk==='E'){
+    for(const c of a.cells)FX.burst(wx(c%9),.3,wz((c/9)|0),22,0x7fe0ff,2,1,.09,-1);
+    const cx=wx(a.target%9),cz=wz((a.target/9)|0);FX.ring(cx,.05,cz,0x47c8f5,3,1,1);FX.ring(cx,.05,cz,0x17c3a1,2,1.1,1);
+    total=1.3;
+  }else if(a.sk==='A'){
+    const cx=wx(a.target%9),cz=wz((a.target/9)|0);
+    FX.ring(cx,.05,cz,0xaee7ff,2.2,1,1);FX.ring(cx,.05,cz,0x9a7cf2,1.5,1.1,1);
+    for(const c of a.cells)FX.burst(wx(c%9),.4,wz((c/9)|0),10,0xcfeeff,1.6,1,.07,-.5);
+    total=1.3;
+  }else if(a.sk==='K'){
+    FX.ring(px,.05,pz,0xffd27a,3,1.1,1);FX.ring(px,.05,pz,0xffffff,2,1.2,1);FX.ring(px,.05,pz,0xff9ad0,1.2,1.3,1);
+    FX.spiral(px,pz,0xffd27a,40);total=1.3;
+  }
+  store.view=S1;fadeExpire(total+.2);emit();
+  await waitV(total);
+  store.timeScale=1;store.cine=null;store.hop=null;emit();
+  await waitV(fast?.1:.6);store.banner=null;
+  const nk=kills.length,ns=ev.filter(e=>e.t==='stun').length;
+  toast(info.skill+'結算：'+(a.sk==='K'?'本回合可再走一步':(nk?'擊毀 '+nk+' 子':'')+(ns?(nk?'，':'')+'定身 '+ns+' 子':'')+(!nk&&!ns?(a.sk==='E'?'屏障生效（敵方 '+XQ.CFG.BARRIER_LIFE+' 回合）':'無目標命中'):'')),3000);
+}
+async function perform(a,fromAI){
+  const g=store.game;
+  if(!g||store.busy||g.S.winner!==null)return;
+  if(!fromAI&&g.S.turn!==0)return;
+  if(!XQ.isLegalAction(g.S,a)){toast('此行動不合法');return;}
+  store.busy=true;store.ui={m:'idle'};emit();
+  const S0=g.S,r=XQ.applyAction(S0,a);let S1=r.S;
+  const mvE=r.ev.find(e=>e.t==='move');if(mvE)g.last={f:mvE.fy*9+mvE.fx,t:mvE.ty*9+mvE.tx};
+  for(const line of describeAction(S0,a,r.ev))g.log.push(line);
+  try{await playAction(S0,S1,a,r.ev);}catch(e){console.error(e);}
+  g.hashes.push(XQ.hash(S1));
+  const hl=g.hashes[g.hashes.length-1];
+  if(S1.winner===null&&g.hashes.filter(h=>h===hl).length>=XQ.CFG.REP_DRAW){
+    S1=Object.assign({},S1,{winner:'draw',reason:'同一局面重複三次（簡化裁決：判和，長將亦同）'});g.log.push('局面重複三次：判和');
+  }
+  g.S=S1;store.view=S1;
+  if(S1.turn===0&&S1.movesLeft===1&&S1.winner===null)g.hist.push({S:S1,logLen:g.log.length,hl:g.hashes.length});
+  store.busy=false;store.timeScale=1;
+  if(S1.winner!==null){
+    if(S1.winner===0)SFX.win();else if(S1.winner===1)SFX.lose();
+    g.log.push('終局：'+(S1.winner==='draw'?'和棋':XQ.SIDE[S1.winner]+'勝')+'（'+S1.reason+'）');
+  }else{
+    if(XQ.inCheck(S1,S1.turn)){toast('將軍！'+XQ.SIDE[S1.turn]+'必須應將');SFX.check();buzz(25);}
+    if(S1.turn===1)aiTurn();
+    else if(S1.movesLeft===2)toast('君臨星河：本回合可再走一步（不可吃將帥）',3000);
+  }
+  emit();
+}
+async function aiTurn(){
+  const g=store.game;if(!g||store.thinking)return;
+  const token=g.token;store.thinking=true;emit();
+  const t0=performance.now();let res=null;
+  try{res=await askAI(XQ.sanitize(g.S,1),{diff:store.cfg.diff});}catch(e){res=null;}
+  await sleep(Math.max(0,650-(performance.now()-t0)));
+  if(store.game!==g||g.token!==token||g.S.winner!==null||g.S.turn!==1){store.thinking=false;emit();return;}
+  let a=res&&res.action;if(a&&!XQ.isLegalAction(g.S,a))a=null;
+  if(!a){const mv=XQ.legalMoves(g.S,1);a=mv.length?mv[0]:XQ.specialActions(g.S,1,1)[0];}
+  g.aiStats=res?{depth:res.depth,nodes:res.nodes,ms:res.ms,score:res.score}:null;
+  store.thinking=false;
+  if(a)await perform(a,true);else emit();
+}
+function undo(){
+  const g=store.game;if(!g||store.busy||store.thinking)return;
+  let snap;const last=g.hist[g.hist.length-1];
+  if(last&&last.S===g.S&&g.S.winner===null){
+    if(g.hist.length<2){toast('已經是最初的局面');return;}
+    g.hist.pop();snap=g.hist[g.hist.length-1];
+  }else snap=last;
+  if(!snap)return;
+  g.token=Math.random();g.S=snap.S;g.log.length=snap.logLen;g.hashes.length=snap.hl;g.last=null;
+  store.view=g.S;store.ui={m:'idle'};store.fading=[];store.modalClosed=false;store.sheet=null;
+  toast('已悔棋：還原技能次數、CD、影子、狀態與內鬼資訊（內鬼不會重抽）');emit();
+}
+function surrender(){
+  const g=store.game;if(!g||store.busy||g.S.winner!==null)return;
+  g.token=Math.random();g.S=Object.assign({},g.S,{winner:1,reason:'認輸'});store.view=g.S;store.thinking=false;store.sheet=null;
+  g.log.push('紅方認輸');SFX.lose();emit();
+}
+
+/* ---------- 互動：點擊格點 → 選取／確認 ---------- */
+function selectPiece(p){
+  const S=store.game.S;
+  const mv=(S.turn===0&&!store.busy)?XQ.legalMoves(S,0).filter(m=>m.id===p.id):[];
+  store.ui={m:'sel',id:p.id,dests:mv.map(m=>m.to)};SFX.select();emit();
+}
+function startSkill(){
+  const g=store.game,S=g.S;if(store.busy||S.turn!==0||S.winner!==null)return;
+  const cm=S.pots[0].cmd;store.sheet=null;
+  if(!XQ.skillAvail(S,0,cm)){toast(S.used[0]?'此統領技能本局已使用':'目前無法發動技能');emit();return;}
+  if(cm==='K'){
+    const k=XQ.kingPos(S,0),o=XQ.skillOptions(S,0,'K',k.id);
+    if(!o.length){toast('目前無法發動');return;}
+    store.ui={m:'skillConfirm',sk:'K',action:o[0],pid:k.id};
+  }else{
+    const elig=S.pcs.filter(p=>p.alive&&p.side===0&&XQ.pieceMatches(p,cm)&&p.stun===0&&XQ.skillOptions(S,0,cm,p.id).length>0);
+    if(!elig.length){toast('沒有可發動此技能的己方'+XQ.CMD[cm].piece);return;}
+    store.ui={m:'skillPick',sk:cm,elig:elig.map(p=>p.id)};
+  }
+  emit();
+}
+function chooseSkillPiece(p){
+  const S=store.game.S,sk=store.ui.sk,opts=XQ.skillOptions(S,0,sk,p.id);
+  if(!opts.length){toast('此棋子目前無法發動');return;}
+  if(sk==='P'||sk==='K')store.ui={m:'skillConfirm',sk:sk,action:opts[0],pid:p.id};
+  else store.ui={m:'skillTarget',sk:sk,pid:p.id,opts:opts};
+  SFX.select();emit();
+}
+function startShadow(){
+  const g=store.game,S=g.S;if(store.busy||S.turn!==0||S.winner!==null)return;store.sheet=null;
+  if(!XQ.shadowReady(S,0)){toast('形影暫離冷卻中：剩餘 '+S.cd[0]+' 回合');emit();return;}
+  const elig=S.pcs.filter(p=>p.alive&&p.side===0&&p.stun===0&&XQ.shadowCands(S,p).some(a=>a.length));
+  if(!elig.length){toast('沒有可生成影子的棋子');return;}
+  store.ui={m:'shPick',elig:elig.map(p=>p.id)};emit();
+}
+function handleCell(i){
+  const g=store.game;if(!g||store.screen!=='game')return;
+  const S=g.S,ui=store.ui,p=S.b[i];
+  if(store.busy||store.thinking||S.winner!==null||S.turn!==0){if(p){store.ui={m:'idle',ins:p.id};emit();}return;}
+  if(ui.m==='skillPick'){if(p&&ui.elig.indexOf(p.id)>=0)chooseSkillPiece(p);else toast('請點選有高亮提示的己方棋子');return;}
+  if(ui.m==='skillTarget'||ui.m==='skillConfirm'){
+    const opts=ui.opts;
+    if(opts){const o=opts.find(o=>o.target===i);if(o){store.ui={m:'skillConfirm',sk:ui.sk,action:o,pid:ui.pid,opts:opts};SFX.select();emit();return;}}
+    toast(ui.m==='skillTarget'?'此處不可選擇':'若要更改目標，請點其他可選格；或按「取消」');return;
+  }
+  if(ui.m==='shPick'){
+    if(p&&ui.elig.indexOf(p.id)>=0){store.ui={m:'shDirs',id:p.id,cands:XQ.shadowCands(S,p),chosen:{},elig:ui.elig};SFX.select();emit();}
+    else toast('請點選有高亮提示的己方棋子');return;
+  }
+  if(ui.m==='shDirs'){
+    for(let d=0;d<8;d++){
+      if(ui.cands[d].indexOf(i)>=0){
+        const ch=Object.assign({},ui.chosen);if(ch[d]===i)delete ch[d];else ch[d]=i;
+        store.ui=Object.assign({},ui,{chosen:ch});SFX.select();emit();return;
+      }
+    }
+    if(p&&ui.elig.indexOf(p.id)>=0){store.ui={m:'shDirs',id:p.id,cands:XQ.shadowCands(S,p),chosen:{},elig:ui.elig};emit();return;}
+    toast('請點選青色提示格（每個方向最多選一格）');return;
+  }
+  if((ui.m==='sel'||ui.m==='confirm')&&ui.dests.indexOf(i)>=0){
+    const mv=XQ.legalMoves(S,0).find(m=>m.id===ui.id&&m.to===i);
+    if(ui.m==='confirm'&&ui.to===i){if(mv)perform(mv);return;}
+    store.ui={m:'confirm',id:ui.id,dests:ui.dests,to:i};SFX.select();emit();return;
+  }
+  if(p&&p.side===0){selectPiece(p);return;}
+  if(p&&p.ghost&&p.ghostBy===0){store.ui={m:'expose',id:p.id};SFX.select();emit();return;}
+  if(p){store.ui={m:'idle',ins:p.id};emit();return;}
+  store.ui={m:'idle'};emit();
+}
+function confirmUI(){
+  const ui=store.ui,S=store.game.S;
+  if(ui.m==='confirm'){const mv=XQ.legalMoves(S,0).find(m=>m.id===ui.id&&m.to===ui.to);if(mv)perform(mv);}
+  else if(ui.m==='skillConfirm')perform(ui.action);
+  else if(ui.m==='expose')perform({k:'expose',id:ui.id});
+  else if(ui.m==='shDirs'){const cells=Object.keys(ui.chosen).map(k=>ui.chosen[k]);if(cells.length)perform({k:'shadow',id:ui.id,cells:cells});}
+}
+function cancelUI(){store.ui={m:'idle'};emit();}
+
+/* ---------- TESTS：可執行的規則測試（於設定面板按鈕執行） ---------- */
+function runTests(){
+  const R=[];
+  const T=(name,fn)=>{try{const ok=fn();R.push({name:name,ok:ok===true,msg:ok===true?'':String(ok)});}catch(e){R.push({name:name,ok:false,msg:String(e&&e.message||e)});}};
+  const I=XQ.idx;
+  const pc=(S,t,s,x,y)=>S.pcs.find(p=>p.alive&&p.type===t&&p.side===s&&(x===undefined||(p.x===x&&p.y===y)));
+  const dests=(S,p)=>XQ.legalMoves(S,p.side).filter(m=>m.id===p.id).map(m=>m.to);
+  const moveOf=(S,p)=>XQ.legalMoves(S,p.side).find(m=>m.id===p.id);
+  const K0=['K',0,3,9],K1=['K',1,5,0];
+  T('正常模式初始局面紅方有 44 個合法步',()=>{const n=XQ.legalMoves(XQ.newGame({mode:'normal'}),0).length;return n===44||'實際 '+n;});
+  T('將帥照面：擋子離線會造成照面而不合法',()=>{
+    const S=XQ.custom([['K',0,4,9],['K',1,4,0],['R',0,4,5]]);const r=pc(S,'R',0);const d=dests(S,r);
+    return (d.length>0&&d.every(i=>i%9===4))||'車可橫移造成照面：'+d.join(',');});
+  T('蹩馬腳',()=>{
+    const S=XQ.custom([K0,K1,['H',0,4,5],['R',0,4,4]]);const d=dests(S,pc(S,'H',0));
+    return (d.indexOf(I(3,3))<0&&d.indexOf(I(5,3))<0&&d.indexOf(I(2,4))>=0)||'馬腳判定錯誤';});
+  T('塞象眼',()=>{
+    const S=XQ.custom([K0,K1,['E',0,2,7],['P',1,3,6]]);const d=dests(S,pc(S,'E',0));
+    return (d.indexOf(I(4,5))<0&&d.indexOf(I(0,5))>=0)||'象眼判定錯誤';});
+  T('炮架：需隔一子才能吃；無炮架不能吃',()=>{
+    const A=XQ.custom([K0,K1,['C',0,0,5],['P',0,0,3],['P',1,0,1]]);
+    const B=XQ.custom([K0,K1,['C',0,0,5],['P',1,0,1]]);
+    return (dests(A,pc(A,'C',0)).indexOf(I(0,1))>=0&&dests(B,pc(B,'C',0)).indexOf(I(0,1))<0)||'炮架判定錯誤';});
+  T('統領被動①孤卒殘陣：敵方兵卒只剩中央一顆',()=>{
+    const S=XQ.newGame({mode:'cosmic',pots:[{cmd:'P',glb:[]},{cmd:null,glb:[]}],seed:3});
+    const bp=S.pcs.filter(p=>p.alive&&p.side===1&&p.type==='P'),rp=S.pcs.filter(p=>p.alive&&p.side===0&&p.type==='P');
+    return (bp.length===1&&bp[0].x===4&&rp.length===5)||'黑兵 '+bp.length+' 紅兵 '+rp.length;});
+  T('統領被動②炮架封鎖：敵炮不能用敵方棋子當炮架',()=>{
+    const mk=(screenSide)=>XQ.custom([['K',0,3,9],['K',1,4,0],['C',1,1,1],['P',screenSide,1,4],['R',0,1,8]],{mode:'cosmic',turn:1,pots:[{cmd:'C'},{}]});
+    const a=mk(0),b=mk(1);
+    return (dests(a,pc(a,'C',1)).indexOf(I(1,8))<0&&dests(b,pc(b,'C',1)).indexOf(I(1,8))>=0)||'炮架封鎖未生效';});
+  T('統領被動③重軸鎖陣：敵車最多三格',()=>{
+    const S=XQ.custom([['K',0,3,9],['K',1,4,0],['R',1,0,0]],{mode:'cosmic',turn:1,pots:[{cmd:'R'},{}]});
+    const d=dests(S,pc(S,'R',1));return (d.indexOf(I(0,3))>=0&&d.indexOf(I(0,4))<0)||'距離上限錯誤';});
+  T('統領被動④雙絆鎖蹄：敵馬對角中繼格被占則不能走',()=>{
+    const L=[['K',0,3,9],['K',1,4,0],['H',1,4,4],['P',0,5,5]];
+    const a=XQ.custom(L,{mode:'cosmic',turn:1,pots:[{cmd:'H'},{}]}),b=XQ.custom(L,{turn:1});
+    const da=dests(a,pc(a,'H',1)),db=dests(b,pc(b,'H',1));
+    return (da.indexOf(I(5,6))<0&&da.indexOf(I(6,5))<0&&db.indexOf(I(5,6))>=0&&db.indexOf(I(6,5))>=0)||'雙絆判定錯誤';});
+  T('統領被動⑤封象禁食：敵象不能吃子（仍可走空格）',()=>{
+    const S=XQ.custom([['K',0,3,9],['K',1,5,0],['E',1,4,2],['P',0,6,4]],{mode:'cosmic',turn:1,pots:[{cmd:'E'},{}]});
+    const d=dests(S,pc(S,'E',1));return (d.indexOf(I(6,4))<0&&d.indexOf(I(2,4))>=0)||'象仍可吃子';});
+  T('統領被動⑥斷衛令：敵方仕移動後下一回合不能動',()=>{
+    let S=XQ.custom([K0,['K',1,4,0],['A',1,4,1]],{mode:'cosmic',turn:1,pots:[{cmd:'A'},{}]});
+    const a=pc(S,'A',1),m=XQ.legalMoves(S,1).find(x=>x.id===a.id);
+    S=XQ.applyAction(S,m).S;
+    const mr=XQ.legalMoves(S,0)[0];S=XQ.applyAction(S,mr).S;
+    return (dests(S,pc(S,'A',1)).length===0&&pc(S,'A',1).stun===1)||'未被定身';});
+  T('統領被動⑦王域封行：敵將帥不能主動吃子',()=>{
+    const S=XQ.custom([K0,['K',1,4,0],['P',0,4,1]],{mode:'cosmic',turn:1,pots:[{cmd:'K'},{}]});
+    const d=dests(S,pc(S,'K',1));return (d.indexOf(I(4,1))<0&&d.indexOf(I(3,0))>=0)||'將帥仍可吃子';});
+  T('飛像過河：我方全部 7 種棋種皆可進入敵方半場；未裝備時帥／仕／相不行',()=>{
+    const types=['K','A','E','H','R','C','P'],bad=[];
+    for(const t of types){
+      const mkS=f=>{
+        const list=[['K',1,5,0]];
+        if(t==='K')list.push(['K',0,4,5]);else list.push(['K',0,3,9]);
+        const pos={A:[4,5],E:[2,5],H:[4,5],R:[0,5],C:[0,5],P:[6,5]};
+        if(t!=='K')list.push([t,0,pos[t][0],pos[t][1]]);
+        return f?XQ.custom(list,{mode:'cosmic',pots:[{glb:['F']},{}]}):XQ.custom(list);
+      };
+      const cross=S=>{const p=pc(S,t,0);return dests(S,p).some(i=>((i/9)|0)<=4);};
+      let S=mkS(true);if(!cross(S))bad.push(t+'(開啟後無法過河)');
+      if(t==='K'||t==='A'||t==='E'){S=mkS(false);if(cross(S))bad.push(t+'(未裝備卻能過河)');}
+    }
+    return bad.length===0||bad.join('、');});
+  T('形影暫離：保留本體原走法，影子為真實棋子並繼承馬的日字走法',()=>{
+    const S=XQ.custom([K0,K1,['H',0,4,5]],{mode:'cosmic',pots:[{glb:['S','F']},{}]});
+    const h=pc(S,'H',0),before=dests(S,h).slice().sort().join();
+    const a={k:'shadow',id:h.id,cells:[I(5,4),I(3,4)]};
+    if(!XQ.isLegalAction(S,a))return '影子施放被判不合法';
+    const S1=XQ.applyAction(S,a).S;const h1=pc(S1,'H',0,4,5),after=dests(S1,h1).slice().sort().join();
+    const sh=S1.pcs.find(p=>p.alive&&p.shadow&&p.x===5&&p.y===4);
+    if(before!==after)return '本體走法改變';
+    if(!sh||sh.type!=='H')return '影子不是馬';
+    return XQ.legalMoves(S1,0).filter(m=>m.id===sh.id).length>0||'影子沒有走法';});
+  T('新舊影子獨立計時；CD 為 8 回合',()=>{
+    let S=XQ.custom([K0,K1,['R',0,0,5]],{mode:'cosmic',pots:[{glb:['S']},{}]});
+    const r=pc(S,'R',0);
+    S=XQ.applyAction(S,{k:'shadow',id:r.id,cells:[I(1,5)]}).S;
+    if(S.cd[0]!==8)return '施放後 CD 應為 8，實際 '+S.cd[0];
+    S=XQ.applyAction(S,moveOf(S,pc(S,'K',1))).S;
+    S=XQ.applyAction(S,moveOf(S,pc(S,'K',0))).S;
+    S=XQ.applyAction(S,moveOf(S,pc(S,'K',1))).S;
+    const s1id=S.pcs.find(p=>p.alive&&p.shadow).id;
+    if(XQ.shadowReady(S,0))return 'CD 未到卻可施放';
+    S=Object.assign({},S,{cd:[0,S.cd[1]]});
+    const r2=pc(S,'R',0);
+    S=XQ.applyAction(S,{k:'shadow',id:r2.id,cells:[I(0,4)]}).S;
+    const sh=S.pcs.filter(p=>p.alive&&p.shadow),o=sh.find(p=>p.id===s1id),n=sh.find(p=>p.id!==s1id);
+    return (o&&n&&o.life===0&&n.life===2)||'壽命 舊='+(o&&o.life)+' 新='+(n&&n.life);});
+  T('形影暫離 CD：再走 8 個己方回合後才可再次施放',()=>{
+    let S=XQ.custom([K0,K1,['R',0,0,5]],{mode:'cosmic',pots:[{glb:['S']},{}]});
+    S=XQ.applyAction(S,{k:'shadow',id:pc(S,'R',0).id,cells:[I(1,5)]}).S;
+    for(let n=1;n<=9;n++){
+      S=XQ.applyAction(S,moveOf(S,pc(S,'K',1))).S;
+      const ready=XQ.shadowReady(S,0);
+      if(n<9&&ready)return '己方已走 '+(n-1)+' 個回合，不應可用（cd='+S.cd[0]+'）';
+      if(n===9)return (ready&&S.cd[0]===0)||'己方走完 8 個回合後應可施放（cd='+S.cd[0]+'）';
+      S=XQ.applyAction(S,moveOf(S,pc(S,'K',0))).S;
+    }
+    return '流程錯誤';});
+  T('統領技能每局只可使用一次',()=>{
+    let S=XQ.custom([K0,['K',1,4,0],['C',0,1,7],['R',1,1,2]],{mode:'cosmic',pots:[{cmd:'C'},{}]});
+    const c=pc(S,'C',0),o=XQ.skillOptions(S,0,'C',c.id).find(x=>x.target===I(1,2));
+    if(!o)return '找不到可用技能目標';
+    S=XQ.applyAction(S,o).S;if(!S.used[0])return '未標記已使用';
+    if(pc(S,'R',1))return '敵車未被擊毀';
+    S=XQ.applyAction(S,moveOf(S,pc(S,'K',1))).S;
+    return XQ.skillOptions(S,0,'C',pc(S,'C',0).id).length===0||'技能可重複使用';});
+  T('山河玉障只阻擋敵方',()=>{
+    let S=XQ.custom([K0,['K',1,5,0],['E',0,2,9],['R',1,4,2]],{mode:'cosmic',pots:[{cmd:'E'},{}]});
+    const e=pc(S,'E',0),o=XQ.skillOptions(S,0,'E',e.id).find(x=>x.target===I(4,5));
+    if(!o)return '找不到屏障目標';
+    S=XQ.applyAction(S,o).S;const d=dests(S,pc(S,'R',1));
+    return (d.indexOf(I(4,4))>=0&&d.indexOf(I(4,5))<0&&d.indexOf(I(4,6))<0)||'屏障阻擋錯誤';});
+  T('萬箭齊發：前方 3×3（不是整條直線）',()=>{
+    const S=XQ.custom([K0,['K',1,5,0],['P',0,4,5],['R',1,4,3],['R',1,4,1]],{mode:'cosmic',pots:[{cmd:'P'},{}]});
+    const o=XQ.skillOptions(S,0,'P',pc(S,'P',0).id)[0];
+    if(!o||o.cells.length!==9)return '範圍格數 '+(o&&o.cells.length);
+    const ys=o.cells.map(c=>(c/9)|0);
+    return (Math.min.apply(null,ys)===2&&Math.max.apply(null,ys)===4&&o.aff.length===1)||'範圍或命中錯誤';});
+  T('開局效果衝突：孤卒殘陣先結算，內鬼只從剩餘兵卒抽取並公開數量',()=>{
+    const S=XQ.newGame({mode:'cosmic',pots:[{cmd:'P',glb:['T']},{cmd:null,glb:['T']}],seed:7});
+    const gb=S.pcs.filter(p=>p.alive&&p.side===1&&p.ghost).length,gr=S.pcs.filter(p=>p.alive&&p.side===0&&p.ghost).length;
+    return (gb===1&&gr===2)||'黑方內鬼 '+gb+'、紅方內鬼 '+gr;});
+  T('終止交易：揭露後轉為我方的「鬼」（八方向一格）；AI 視角看不到內鬼',()=>{
+    const S=XQ.newGame({mode:'cosmic',pots:[{cmd:null,glb:['T']},{cmd:null,glb:[]}],seed:11});
+    const ex=XQ.specialActions(S,0).filter(a=>a.k==='expose');if(ex.length!==2)return '內鬼數 '+ex.length;
+    const clean=XQ.sanitize(S,1);if(clean.pcs.some(p=>p.ghost))return 'AI 視角洩漏內鬼';
+    const S1=XQ.applyAction(S,ex[0]).S;const g=XQ.byId(S1,ex[0].id);
+    if(g.type!=='G'||g.side!==0)return '鬼未轉換';
+    const d=dests(S1,g);return (d.length>0&&d.every(i=>Math.max(Math.abs(i%9-g.x),Math.abs(((i/9)|0)-g.y))===1))||'鬼走法錯誤';});
+  T('將死判定',()=>{
+    const S=XQ.custom([['K',0,3,9],['K',1,4,0],['R',0,0,0],['R',0,0,1]],{turn:1});
+    return S.winner===0||'應判紅勝，實際 '+S.winner;});
+  T('AI 不產生不合法步（正常／宇宙，含隱藏資訊）',()=>{
+    const cases=[XQ.newGame({mode:'normal'}),XQ.newGame({mode:'cosmic',pots:[{cmd:'P',glb:['T','S']},{cmd:'R',glb:['F','T']}],seed:5}),
+      XQ.newGame({mode:'cosmic',pots:[{cmd:'A',glb:['F','S']},{cmd:'H',glb:['S','T']}],seed:9})];
+    for(let k=0;k<cases.length;k++){
+      let S=cases[k];
+      for(let n=0;n<4&&S.winner===null;n++){
+        const clean=XQ.sanitize(S,S.turn);const r=XQ.chooseAction(clean,{diff:'std',ms:150,depth:2});
+        if(!r||!XQ.isLegalAction(S,r.action))return '案例 '+k+' 第 '+n+' 手不合法';
+        S=XQ.applyAction(S,r.action).S;
+      }
+    }
+    return true;});
+  return R;
+}
+
+/* ---------- 開機流程：載入進度、WebGL 偵測、錯誤與重試 ---------- */
+function bootProgress(p,msg){$('bootBar').style.width=p+'%';$('bootMsg').textContent=msg;}
+function bootFail(title,detail){$('bootErr').hidden=false;$('bootErrMsg').textContent=title+(detail?'\n'+detail:'');$('bootMsg').textContent='載入失敗';}
+function webglOK(){try{const c=document.createElement('canvas');return !!(c.getContext('webgl2')||c.getContext('webgl'));}catch(e){return false;}}
+const withTimeout=(p,ms,label)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error(label+' 載入逾時')),ms))]);
+async function boot(){
+  $('bootRetry').onclick=()=>location.reload();
+  try{
+    bootProgress(5,'檢查 WebGL…');
+    if(!webglOK()){bootFail('此瀏覽器或裝置不支援 WebGL','請更換瀏覽器、開啟硬體加速，或改用較新的手機／電腦後按「重試」。');return;}
+    initViewport();
+    bootProgress(15,'載入 React…');
+    React=(await withTimeout(import('react'),30000,'React')).default;
+    ReactDOMClient=await withTimeout(import('react-dom/client'),30000,'ReactDOM');
+    bootProgress(30,'載入 htm…');
+    HTM=(await withTimeout(import('htm'),30000,'htm')).default;html=HTM.bind(React.createElement);
+    bootProgress(45,'載入 Three.js…');
+    THREE=await withTimeout(import('three'),40000,'Three.js');
+    bootProgress(60,'載入 React Three Fiber…');
+    R3F=await withTimeout(import('@react-three/fiber'),40000,'R3F');
+    bootProgress(75,'載入 Rapier 物理（WASM）…');
+    const rm=await withTimeout(import('@dimforge/rapier3d-compat'),40000,'Rapier');
+    RAPIER=rm.default||rm;
+    await withTimeout(RAPIER.init(),30000,'Rapier 初始化');
+    bootProgress(90,'建立場景與介面…');
+    initGfx();
+    const root=ReactDOMClient.createRoot($('root'));
+    root.render(html`<${App}/>`);
+    bootProgress(100,'完成');
+    setTimeout(()=>{$('boot').style.display='none';layoutStage();},350);
+  }catch(err){
+    console.error(err);
+    bootFail('初始化失敗：'+(err&&err.message||err),'可能原因：網路無法連線 CDN、瀏覽器不支援 importmap／WASM，或以 file:// 開啟。請改用 HTTP／HTTPS 開啟後按「重試」。');
+  }
+}
+window.addEventListener('error',e=>{if($('boot').style.display!=='none'&&$('bootErr').hidden){bootFail('執行錯誤：'+(e.message||''),'');}});
+setTimeout(boot,0);
+/* =====================================================================
+   MODULE B：RENDER（R3F）／ PHYSICS（Rapier，僅視覺）／ VFX
+   Rapier 只負責碎片與擊飛的視覺模擬，不參與、也不改變任何棋局規則。
+   ===================================================================== */
+const noRay=()=>{};
+const GFX={tex:{},mat:{},spr:{}};
+const PCOL={body:['#ff8d95','#4cc9d6'],rim:['#ffd27a','#d9f1ff'],ink:['#d6334a','#0f6e8a'],gBody:'#a58bf5',gInk:'#6a35e8'};
+const CJK_FONT='"Noto Serif TC","Songti TC","STKaiti","KaiTi","BiauKai","PMingLiU","Noto Sans TC",serif';
+const ARROW_POOL=40,AFTER_POOL=16,BEAM_POOL=6,FR_CAP=110,FLY_CAP=12;
+
+function initGfx(){
+  GFX.body=new THREE.CylinderGeometry(.44,.47,.24,40);
+  GFX.rim=new THREE.CylinderGeometry(.41,.44,.07,40);
+  GFX.top=new THREE.CircleGeometry(.385,40).rotateX(-Math.PI/2);
+  GFX.ring=new THREE.RingGeometry(.5,.63,40).rotateX(-Math.PI/2);
+  GFX.ringBig=new THREE.RingGeometry(.52,.7,40).rotateX(-Math.PI/2);
+  GFX.dot=new THREE.CircleGeometry(.15,24).rotateX(-Math.PI/2);
+  GFX.dotBig=new THREE.CircleGeometry(.22,24).rotateX(-Math.PI/2);
+  GFX.sq=new THREE.PlaneGeometry(.94,.94).rotateX(-Math.PI/2);
+  GFX.fxRing=new THREE.RingGeometry(.88,1,56).rotateX(-Math.PI/2);
+  GFX.disc=new THREE.CylinderGeometry(.44,.47,.26,24);
+  GFX.shaft=new THREE.CylinderGeometry(.018,.018,.7,6).rotateX(Math.PI/2);
+  GFX.head=new THREE.ConeGeometry(.07,.2,8).rotateX(Math.PI/2).translate(0,0,.42);
+  GFX.beam=new THREE.CylinderGeometry(.55,.55,9,24,1,true).translate(0,4.5,0);
+  GFX.box=new THREE.BoxGeometry(1,1,1);
+  GFX.bar=new THREE.BoxGeometry(.94,.62,.94).translate(0,.31,0);
+}
+function pieceTex(type,side,variant){
+  const key=type+side+variant;if(GFX.tex[key])return GFX.tex[key];
+  const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
+  const ink=variant==='g'?PCOL.gInk:PCOL.ink[side];
+  const g=x.createRadialGradient(128,108,20,128,128,128);
+  g.addColorStop(0,variant==='g'?'#fbf6ff':'#fffdf4');g.addColorStop(1,variant==='g'?'#e3d4ff':'#f5e2bd');
+  x.fillStyle=g;x.beginPath();x.arc(128,128,126,0,7);x.fill();
+  x.lineWidth=12;x.strokeStyle=ink;x.beginPath();x.arc(128,128,112,0,7);x.stroke();
+  x.lineWidth=4;x.beginPath();x.arc(128,128,95,0,7);x.stroke();
+  x.fillStyle=ink;x.font='900 150px '+CJK_FONT;x.textAlign='center';x.textBaseline='middle';
+  x.fillText(XQ.NAMES[type][side],128,140);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;GFX.tex[key]=t;return t;
+}
+function bodyMat(side,variant,shadow){
+  const k='b'+side+variant+shadow;if(GFX.mat[k])return GFX.mat[k];
+  return GFX.mat[k]=new THREE.MeshStandardMaterial({color:variant==='g'?PCOL.gBody:PCOL.body[side],roughness:.32,metalness:.06,
+    transparent:shadow,opacity:shadow?.62:1,depthWrite:!shadow,emissive:shadow?'#3aa8d8':variant==='g'?'#6a35e8':'#000000',emissiveIntensity:shadow?.55:variant==='g'?.35:0});
+}
+function rimMat(side,shadow){
+  const k='r'+side+shadow;if(GFX.mat[k])return GFX.mat[k];
+  return GFX.mat[k]=new THREE.MeshStandardMaterial({color:PCOL.rim[side],roughness:.3,metalness:.25,transparent:shadow,opacity:shadow?.62:1,depthWrite:!shadow});
+}
+function topMat(type,side,variant,shadow){
+  const k='t'+type+side+variant+shadow;if(GFX.mat[k])return GFX.mat[k];
+  const map=pieceTex(type,side,variant);
+  return GFX.mat[k]=new THREE.MeshStandardMaterial({map:map,roughness:.45,emissive:'#ffffff',emissiveMap:map,emissiveIntensity:.3,transparent:shadow,opacity:shadow?.82:1,depthWrite:!shadow});
+}
+function badgeMat(text,bg){
+  const k=text+bg;if(GFX.spr[k])return GFX.spr[k];
+  const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');
+  x.fillStyle=bg;x.beginPath();x.arc(64,64,58,0,7);x.fill();x.lineWidth=8;x.strokeStyle='#fff';x.stroke();
+  x.fillStyle='#fff';x.font='900 84px '+CJK_FONT;x.textAlign='center';x.textBaseline='middle';x.fillText(text,64,70);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
+  return GFX.spr[k]=new THREE.SpriteMaterial({map:t,depthTest:false,transparent:true});
+}
+function markMat(color,op){
+  const k='m'+color+op;if(GFX.mat[k])return GFX.mat[k];
+  return GFX.mat[k]=new THREE.MeshBasicMaterial({color:color,transparent:true,opacity:op,depthWrite:false,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-2});
+}
+function makeBoardTex(){
+  const W=1024,H=1138,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),cell=W/9;
+  const px=i=>(i+.5)*cell,py=j=>(j+.5)*(H/10);
+  const g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,'#fdeec6');g.addColorStop(.5,'#f7dca4');g.addColorStop(1,'#fbe7b8');
+  x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.strokeStyle='rgba(190,140,80,.12)';x.lineWidth=2;
+  for(let i=0;i<60;i++){const y=Math.random()*H;x.beginPath();x.moveTo(0,y);x.bezierCurveTo(W*.3,y+Math.random()*12-6,W*.7,y+Math.random()*12-6,W,y+Math.random()*8-4);x.stroke();}
+  const rg=x.createLinearGradient(0,py(4),0,py(5));rg.addColorStop(0,'rgba(140,220,240,.55)');rg.addColorStop(.5,'rgba(170,235,250,.7)');rg.addColorStop(1,'rgba(140,220,240,.55)');
+  x.fillStyle=rg;x.fillRect(0,py(4),W,py(5)-py(4));
+  x.strokeStyle='#7a4a2a';x.lineWidth=5;x.lineCap='round';
+  const L=(a,b,c2,d)=>{x.beginPath();x.moveTo(a,b);x.lineTo(c2,d);x.stroke();};
+  for(let j=0;j<10;j++)L(px(0),py(j),px(8),py(j));
+  for(let i=0;i<9;i++){if(i===0||i===8)L(px(i),py(0),px(i),py(9));else{L(px(i),py(0),px(i),py(4));L(px(i),py(5),px(i),py(9));}}
+  L(px(3),py(0),px(5),py(2));L(px(5),py(0),px(3),py(2));L(px(3),py(7),px(5),py(9));L(px(5),py(7),px(3),py(9));
+  x.lineWidth=9;x.strokeRect(px(0)-14,py(0)-14,px(8)-px(0)+28,py(9)-py(0)+28);x.lineWidth=4;
+  const mark=(i,j)=>{for(const sx of [-1,1])for(const sy of [-1,1]){if(i===0&&sx===-1)continue;if(i===8&&sx===1)continue;
+    const cx=px(i)+sx*12,cy=py(j)+sy*12;x.beginPath();x.moveTo(cx,cy+sy*24);x.lineTo(cx,cy);x.lineTo(cx+sx*24,cy);x.stroke();}};
+  [[1,2],[7,2],[1,7],[7,7],[0,3],[2,3],[4,3],[6,3],[8,3],[0,6],[2,6],[4,6],[6,6],[8,6]].forEach(a=>mark(a[0],a[1]));
+  x.fillStyle='#5a3a24';x.font='700 76px '+CJK_FONT;x.textAlign='center';x.textBaseline='middle';
+  const my=(py(4)+py(5))/2+4;x.fillText('楚 河',px(2),my);x.fillText('漢 界',px(6),my);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;
+}
+
+/* ---------- PHYSICS：Rapier（碎片、棋子擊飛；純視覺） ---------- */
+const PHYS={ready:false,world:null,items:[],spawn(){}};
+function Debris(){
+  const fr=useRef(),fl=useRef();
+  const dummy=useMemo(()=>new THREE.Object3D(),[]),col=useMemo(()=>new THREE.Color(),[]);
+  const acc=useRef(0);
+  useEffect(()=>{
+    const w=new RAPIER.World({x:0,y:-14,z:0}),items=[];
+    w.createCollider(RAPIER.ColliderDesc.cuboid(5.2,.3,5.7).setTranslation(0,-.3,0).setRestitution(.35).setFriction(.7));
+    PHYS.world=w;PHYS.items=items;
+    PHYS.spawn=(x,z,side,fx,fz,big)=>{
+      const q=QUAL[store.settings.quality].frag*(store.settings.lowParticles?.5:1);
+      const n=Math.max(2,Math.round((big?10:7)*q));
+      let dx=x-(fx==null?x:fx),dz=z-(fz==null?z:fz);const Ln=Math.hypot(dx,dz);
+      if(Ln<.01){const a=Math.random()*6.28;dx=Math.cos(a);dz=Math.sin(a);}else{dx/=Ln;dz/=Ln;}
+      const cc=new THREE.Color(PCOL.body[side]).getHex();
+      for(let i=0;i<n;i++){
+        if(items.filter(t=>!t.fly).length>=FR_CAP)break;
+        const s=.09+Math.random()*.1;
+        const body=w.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x+(Math.random()-.5)*.4,.3+Math.random()*.3,z+(Math.random()-.5)*.4)
+          .setLinvel(dx*(2+Math.random()*3)+(Math.random()-.5)*3,3+Math.random()*4,dz*(2+Math.random()*3)+(Math.random()-.5)*3)
+          .setAngvel({x:Math.random()*12-6,y:Math.random()*12-6,z:Math.random()*12-6}));
+        w.createCollider(RAPIER.ColliderDesc.cuboid(s/2,s/2,s/2).setRestitution(.45).setFriction(.6),body);
+        items.push({body:body,life:2.4+Math.random(),size:s,color:i%3===0?0xfff0b0:cc,fly:false});
+      }
+      if(items.filter(t=>t.fly).length<FLY_CAP-1){
+        const body=w.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x,.4,z)
+          .setLinvel(dx*(3+Math.random()*2),5+Math.random()*3,dz*(3+Math.random()*2)).setAngvel({x:Math.random()*8-4,y:Math.random()*6-3,z:Math.random()*8-4}));
+        w.createCollider(RAPIER.ColliderDesc.cylinder(.13,.45).setRestitution(.4).setFriction(.5),body);
+        items.push({body:body,life:2.6,size:1,color:cc,fly:true});
+      }
+    };
+    PHYS.ready=true;
+    return()=>{PHYS.ready=false;PHYS.world=null;items.length=0;try{w.free();}catch(e){}};
+  },[]);
+  useFrame((_,dt)=>{
+    if(!PHYS.ready||!PHYS.world)return;
+    const vd=Math.min(dt,.05)*store.timeScale;acc.current+=vd;let n=0;
+    while(acc.current>=1/60&&n<3){PHYS.world.step();acc.current-=1/60;n++;}
+    const items=PHYS.items;let nf=0,nl=0;
+    for(let i=items.length-1;i>=0;i--){
+      const it=items[i];it.life-=vd;const t=it.body.translation();
+      if(it.life<=0||t.y<-8){try{PHYS.world.removeRigidBody(it.body);}catch(e){}items.splice(i,1);}
+    }
+    const F=fr.current,Y=fl.current;if(!F||!Y)return;
+    for(const it of items){
+      const t=it.body.translation(),r=it.body.rotation();
+      dummy.position.set(t.x,t.y,t.z);dummy.quaternion.set(r.x,r.y,r.z,r.w);
+      const fade=Math.min(1,it.life/.5);
+      if(it.fly){dummy.scale.setScalar(fade);dummy.updateMatrix();Y.setMatrixAt(nl,dummy.matrix);col.setHex(it.color);Y.setColorAt(nl,col);nl++;}
+      else{dummy.scale.setScalar(it.size*fade);dummy.updateMatrix();F.setMatrixAt(nf,dummy.matrix);col.setHex(it.color);F.setColorAt(nf,col);nf++;}
+    }
+    F.count=nf;Y.count=nl;F.instanceMatrix.needsUpdate=true;Y.instanceMatrix.needsUpdate=true;
+    if(F.instanceColor)F.instanceColor.needsUpdate=true;if(Y.instanceColor)Y.instanceColor.needsUpdate=true;
+  });
+  return html`<group>
+    <instancedMesh ref=${fr} args=${[null,null,FR_CAP]} frustumCulled=${false} castShadow><boxGeometry args=${[1,1,1]}/><meshStandardMaterial roughness=${.4}/></instancedMesh>
+    <instancedMesh ref=${fl} args=${[null,null,FLY_CAP]} frustumCulled=${false} castShadow><cylinderGeometry args=${[.44,.47,.26,24]}/><meshStandardMaterial roughness=${.35}/></instancedMesh>
+  </group>`;
+}
+
+/* ---------- 相機：自動貼合畫面＋技能特寫＋震動 ---------- */
+const EL=1.12;
+function fitDist(cam,aspect){
+  cam.aspect=aspect;cam.updateProjectionMatrix();
+  const T=new THREE.Vector3(0,0,.1),v=new THREE.Vector3();
+  const pts=[[-4.9,0,-5.4],[4.9,0,-5.4],[-4.9,0,5.4],[4.9,0,5.4]].map(a=>new THREE.Vector3(a[0],a[1],a[2]));
+  let lo=6,hi=90;
+  for(let it=0;it<24;it++){
+    const d=(lo+hi)/2;cam.position.set(T.x,T.y+Math.sin(EL)*d,T.z+Math.cos(EL)*d);cam.lookAt(T);cam.updateMatrixWorld();
+    let ok=true;for(const p of pts){v.copy(p).project(cam);if(Math.abs(v.x)>.97||Math.abs(v.y)>.97){ok=false;break;}}
+    if(ok)hi=d;else lo=d;
+  }
+  return hi;
+}
+function Rig(){
+  const th=useThree(),camera=th.camera,size=th.size;
+  const base=useRef(18),cur=useRef({tx:0,ty:0,tz:.1,px:0,py:16,pz:8});
+  useEffect(()=>{base.current=fitDist(camera,size.width/Math.max(1,size.height));},[size.width,size.height]);
+  useFrame((_,dt)=>{
+    const c=store.cine,d=base.current;let T,P;
+    if(c){T=[c.x,.25,c.z];const dist=c.dist||4.8;P=[c.x+dist*.35,.25+dist*.6,c.z+dist*.75];}
+    else{T=[0,0,.1];P=[0,Math.sin(EL)*d,.1+Math.cos(EL)*d];}
+    const k=1-Math.exp(-Math.min(dt,.1)*(c?3.4:2.6)),r=cur.current;
+    r.tx+=(T[0]-r.tx)*k;r.ty+=(T[1]-r.ty)*k;r.tz+=(T[2]-r.tz)*k;r.px+=(P[0]-r.px)*k;r.py+=(P[1]-r.py)*k;r.pz+=(P[2]-r.pz)*k;
+    let sx=0,sy=0;
+    if(store.shake>.02&&!store.settings.noShake&&!store.settings.reduceMotion){sx=(Math.random()-.5)*store.shake*.22;sy=(Math.random()-.5)*store.shake*.22;}
+    camera.position.set(r.px+sx,r.py+sy,r.pz);camera.lookAt(r.tx,r.ty,r.tz);
+  });
+  return null;
+}
+function Clock(){
+  useFrame((_,dt)=>{
+    const d=Math.min(dt,.05);store.vt+=d*store.timeScale;store.shake*=Math.exp(-d*4);
+    if(store.fading.length){
+      const done=store.fading.filter(f=>store.vt>=f.t1);
+      if(done.length){store.fading=store.fading.filter(f=>store.vt<f.t1);done.forEach(onFadeEnd);emit();}
+    }
+  });
+  return null;
+}
+function AutoQ(){
+  const a=useRef({t:0,n:0,low:0,age:0});
+  useFrame((_,dt)=>{
+    const s=a.current;s.age+=dt;if(s.age<4)return;s.t+=dt;s.n++;
+    if(s.t>4){
+      const fps=s.n/s.t;s.t=0;s.n=0;
+      if(fps<28&&store.settings.quality!=='low'){
+        s.low++;
+        if(s.low>=2){s.low=0;store.settings.quality=store.settings.quality==='high'?'mid':'low';store.qNote='偵測到幀率偏低，已自動降為「'+QUAL[store.settings.quality].name+'」畫質';saveSettings();toast(store.qNote,3000);}
+      }else s.low=0;
+    }
+  });
+  return null;
+}
+
+/* ---------- 場景元件 ---------- */
+function Lights(){
+  const q=QUAL[store.settings.quality];
+  return html`<${React.Fragment}>
+    <ambientLight intensity=${1.25} color="#ffffff"/>
+    <hemisphereLight args=${['#e6f8ff','#ffe2c4',1.0]}/>
+    <directionalLight position=${[4,11,7]} intensity=${2.2} color="#fff4de" castShadow=${q.shadow}
+      shadow-mapSize=${[q.sm,q.sm]} shadow-camera-left=${-7} shadow-camera-right=${7} shadow-camera-top=${8} shadow-camera-bottom=${-8} shadow-camera-near=${1} shadow-camera-far=${30} shadow-bias=${-.0004}/>
+    <pointLight position=${[-6,4,-4]} color="#9a7cf2" intensity=${40} distance=${25}/>
+    <pointLight position=${[6,3,6]} color="#47c8f5" intensity=${30} distance=${25}/>
+  <//>`;
+}
+const SKY_V='varying vec3 vP;void main(){vP=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
+const SKY_F='uniform float t;varying vec3 vP;void main(){float h=vP.y*.5+.5;vec3 a=vec3(.55,.86,.96),b=vec3(.77,.70,.98),c=vec3(1.,.82,.9);vec3 col=mix(c,b,smoothstep(0.,.5,h));col=mix(col,a,smoothstep(.5,1.,h));col+=sin(vP.x*7.+t*.2)*sin(vP.z*6.-t*.13)*.035;gl_FragColor=vec4(col,1.);}';
+function SkyDome(){
+  const mat=useRef();
+  useFrame(()=>{if(mat.current)mat.current.uniforms.t.value=store.vt;});
+  return html`<mesh raycast=${noRay}><sphereGeometry args=${[90,24,16]}/>
+    <shaderMaterial ref=${mat} args=${[{uniforms:{t:{value:0}},vertexShader:SKY_V,fragmentShader:SKY_F,side:THREE.BackSide,depthWrite:false}]}/></mesh>`;
+}
+function Stars(){
+  const ref=useRef();
+  const pos=useMemo(()=>{const n=520,a=new Float32Array(n*3);for(let i=0;i<n;i++){const u=Math.random()*6.283,v=Math.acos(2*Math.random()-1),r=40+Math.random()*30;a[i*3]=Math.sin(v)*Math.cos(u)*r;a[i*3+1]=Math.cos(v)*r;a[i*3+2]=Math.sin(v)*Math.sin(u)*r;}return a;},[]);
+  useFrame((_,dt)=>{if(ref.current)ref.current.rotation.y+=dt*.01;});
+  return html`<points ref=${ref} raycast=${noRay}><bufferGeometry><bufferAttribute attach="attributes-position" args=${[pos,3]}/></bufferGeometry>
+    <pointsMaterial size=${.9} color="#fff3c4" sizeAttenuation transparent opacity=${.85} depthWrite=${false} toneMapped=${false}/></points>`;
+}
+const RIV_V='varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
+const RIV_F='uniform float t;varying vec2 vUv;void main(){vec2 uv=vUv;float w=sin(uv.x*30.+t*2.+sin(uv.y*8.+t))*.5+.5;float w2=sin(uv.x*18.-t*1.5+uv.y*10.)*.5+.5;vec3 col=mix(vec3(.3,.78,.95),vec3(.75,.97,1.),w*.6+w2*.4);float e=smoothstep(0.,.12,uv.y)*smoothstep(1.,.88,uv.y);gl_FragColor=vec4(col,.32*e+.12*w2);}';
+function Board(){
+  const tex=useMemo(()=>makeBoardTex(),[]);const rm=useRef();
+  useFrame(()=>{if(rm.current)rm.current.uniforms.t.value=store.vt;});
+  return html`<group>
+    <mesh position=${[0,-.28,0]} receiveShadow castShadow raycast=${noRay}><boxGeometry args=${[10,.5,11]}/><meshStandardMaterial color="#e8a85f" roughness=${.5}/></mesh>
+    <mesh position=${[0,-.02,0]} rotation=${[-Math.PI/2,0,0]} receiveShadow raycast=${noRay}><planeGeometry args=${[9,10]}/>
+      <meshStandardMaterial map=${tex} emissiveMap=${tex} emissive="#ffffff" emissiveIntensity=${.42} roughness=${.6}/></mesh>
+    <mesh position=${[0,.012,0]} rotation=${[-Math.PI/2,0,0]} renderOrder=${1} raycast=${noRay}><planeGeometry args=${[9,1]}/>
+      <shaderMaterial ref=${rm} args=${[{uniforms:{t:{value:0}},vertexShader:RIV_V,fragmentShader:RIV_F,transparent:true,depthWrite:false}]}/></mesh>
+  </group>`;
+}
+function PieceBody({p,badges}){
+  const isG=p.type==='G'||p.revealed,v=isG?'g':'n',sh=!!p.shadow;
+  const bd=[];
+  if(badges){
+    if(sh)bd.push(badgeMat(String(Math.max(0,p.life)),p.life>0?'#2aa8e0':'#8b98a8'));
+    if(p.stun>0)bd.push(badgeMat('定','#5f7bff'));
+    if(p.ghost&&p.ghostBy===0&&p.side!==0)bd.push(badgeMat('內','#9a4cf0'));
+  }
+  const pos=[[.36,.7,0],[-.36,.7,0],[0,.95,0]];
+  return html`<group>
+    <mesh geometry=${GFX.body} material=${bodyMat(p.side,v,sh)} position=${[0,.12,0]} castShadow receiveShadow raycast=${noRay}/>
+    <mesh geometry=${GFX.rim} material=${rimMat(p.side,sh)} position=${[0,.275,0]} raycast=${noRay}/>
+    <mesh geometry=${GFX.top} material=${topMat(p.type,p.side,v,sh)} position=${[0,.312,0]} raycast=${noRay}/>
+    ${bd.map((m,i)=>html`<sprite key=${i} material=${m} position=${pos[i]} scale=${[.66,.66,1]} renderOrder=${20} raycast=${noRay}/>`)}
+  </group>`;
+}
+function PieceMesh({p,lift}){
+  const g=useRef(),inner=useRef(),an=useRef(null);
+  const born=useRef(store.vt),isNew=useRef(store.fresh.has(p.id));
+  const init=useRef([wx(p.x),0,wz(p.y)]).current;
+  const last=useRef([p.x,p.y]);
+  useFrame((_,dt)=>{
+    const o=g.current;if(!o)return;const vd=Math.min(dt,.05)*store.timeScale;
+    const tx=wx(p.x),tz=wz(p.y);
+    if(last.current[0]!==p.x||last.current[1]!==p.y){
+      const h=store.hop&&store.hop.id===p.id?store.hop:{h:.55,dur:.38};
+      an.current={fx:o.position.x,fz:o.position.z,tx:tx,tz:tz,t:0,h:h.h,dur:h.dur};last.current=[p.x,p.y];
+    }
+    const a=an.current;
+    if(a){a.t+=vd;const k=Math.min(1,a.t/a.dur),e=k*k*(3-2*k);o.position.x=a.fx+(a.tx-a.fx)*e;o.position.z=a.fz+(a.tz-a.fz)*e;o.position.y=Math.sin(Math.PI*k)*a.h;if(k>=1)an.current=null;}
+    else o.position.set(tx,0,tz);
+    const iy=inner.current.position.y,ty=(lift?.16:0)+(p.shadow?Math.sin(store.vt*3+p.id)*.03+.03:0);
+    inner.current.position.y=iy+(ty-iy)*Math.min(1,dt*12);
+    let s=1;
+    if(isNew.current){const k=Math.min(1,(store.vt-born.current)/.5);if(k<1){const c1=1.70158,c3=c1+1;s=1+c3*Math.pow(k-1,3)+c1*Math.pow(k-1,2);}}
+    o.scale.setScalar(Math.max(.01,s));
+  });
+  return html`<group ref=${g} position=${init}><group ref=${inner}><${PieceBody} p=${p} badges=${true}/></group></group>`;
+}
+function Pieces(){
+  const st=useStore(),S=st.view;if(!S)return null;
+  const ui=st.ui,selId=(ui.m==='sel'||ui.m==='confirm'||ui.m==='skillTarget'||ui.m==='skillConfirm'||ui.m==='shDirs'||ui.m==='expose')?(ui.id||ui.pid):null;
+  return html`<group>
+    ${S.pcs.filter(p=>p.alive).map(p=>html`<${PieceMesh} key=${(st.game?st.game.seed:0)+'-'+p.id} p=${p} lift=${selId===p.id}/>`)}
+    ${st.fading.map(f=>html`<group key=${'f'+f.key} position=${[wx(f.p.x),0,wz(f.p.y)]}><${PieceBody} p=${f.p} badges=${false}/></group>`)}
+  </group>`;
+}
+function computeMarkers(){
+  const g=store.game,S=store.view,out=[];if(!g||!S)return out;const ui=store.ui;
+  const xy=i=>({x:i%9,y:(i/9)|0});
+  if(g.last){out.push(Object.assign({k:'last'},xy(g.last.f)));out.push(Object.assign({k:'last'},xy(g.last.t)));}
+  if(S.winner===null&&XQ.inCheck(S,S.turn)){const k=XQ.kingPos(S,S.turn);if(k)out.push({k:'chk',x:k.x,y:k.y});}
+  const ringOf=(id,k)=>{const p=XQ.byId(S,id);if(p)out.push({k:k,x:p.x,y:p.y});};
+  if(ui.m==='sel'||ui.m==='confirm'){
+    ringOf(ui.id,'sel');
+    for(const d of ui.dests){const t=S.b[d];out.push(Object.assign({k:t?'cap':'dot'},xy(d)));}
+    if(ui.m==='confirm')out.push(Object.assign({k:'pend'},xy(ui.to)));
+  }else if(ui.m==='skillPick'||ui.m==='shPick'){
+    for(const id of ui.elig)ringOf(id,'elig');
+  }else if(ui.m==='skillTarget'||ui.m==='skillConfirm'){
+    ringOf(ui.pid,'sel');
+    if(ui.opts&&(ui.sk==='R'||ui.sk==='H'))for(const o of ui.opts)out.push(Object.assign({k:'dot'},xy(o.target)));
+    if(ui.m==='skillConfirm'){
+      const a=ui.action,ac=({P:'#ff7b8b',C:'#ff9a4a',R:'#47c8f5',H:'#b79cff',E:'#17c3a1',A:'#9fb8ff',K:'#ffd27a'})[a.sk];
+      for(const c of a.cells)out.push(Object.assign({k:'area',c:ac},xy(c)));
+      for(const id of a.aff)ringOf(id,'aff');
+      if(a.dest!==undefined)out.push(Object.assign({k:'pend'},xy(a.dest)));
+    }
+  }else if(ui.m==='shDirs'){
+    ringOf(ui.id,'sel');
+    ui.cands.forEach((arr,d)=>arr.forEach(c=>{out.push(Object.assign({k:ui.chosen[d]===c?'shsel':'shc'},xy(c)));}));
+  }else if(ui.m==='expose')ringOf(ui.id,'pend');
+  else if(ui.ins)ringOf(ui.ins,'ins');
+  return out;
+}
+const MK={
+  last:{geo:'sq',col:'#ffe08a',op:.35,y:.02},dot:{geo:'dot',col:'#ffc933',op:.95,y:.05},cap:{geo:'ring',col:'#ff4f78',op:.95,y:.05},
+  sel:{geo:'ring',col:'#17c3a1',op:.95,y:.05},pend:{geo:'ringBig',col:'#ffb21f',op:1,y:.06},area:{geo:'sq',col:'#ff7b8b',op:.42,y:.04},
+  aff:{geo:'ringBig',col:'#ff2f58',op:1,y:.06},elig:{geo:'ringBig',col:'#17c3a1',op:.95,y:.05},shc:{geo:'dotBig',col:'#47c8f5',op:.9,y:.05},
+  shsel:{geo:'ringBig',col:'#17c3a1',op:1,y:.06},chk:{geo:'ringBig',col:'#ff3b3b',op:1,y:.06},ins:{geo:'ring',col:'#9a7cf2',op:.95,y:.05}
+};
+function Mk({m}){
+  const r=useRef(),d=MK[m.k];
+  useFrame(()=>{
+    if(!r.current)return;
+    if(m.k==='pend'||m.k==='elig'||m.k==='chk'||m.k==='shsel'||m.k==='aff'){const s=1+Math.sin(store.vt*6+m.x)*.08;r.current.scale.set(s,1,s);}
+  });
+  return html`<mesh ref=${r} geometry=${GFX[d.geo]} material=${markMat(m.c||d.col,d.op)} position=${[wx(m.x),d.y,wz(m.y)]} renderOrder=${3} raycast=${noRay}/>`;
+}
+function Markers(){
+  const st=useStore();void st;
+  const ms=computeMarkers();
+  return html`<group>${ms.map((m,i)=>html`<${Mk} key=${m.k+m.x+'-'+m.y+'-'+i} m=${m}/>`)}</group>`;
+}
+function BarCell({b}){
+  const r=useRef(),born=useRef(store.vt);
+  useFrame(()=>{if(!r.current)return;const k=Math.min(1,(store.vt-born.current)/.5);r.current.scale.y=Math.max(.02,k*(1+Math.sin(store.vt*3)*.04));});
+  return html`<mesh ref=${r} geometry=${GFX.bar} position=${[wx(b.i%9),0,wz((b.i/9)|0)]} raycast=${noRay}>
+    <meshStandardMaterial color=${b.owner===0?'#ffb3c0':'#8ee9f5'} emissive=${b.owner===0?'#ff7b8b':'#47c8f5'} emissiveIntensity=${.8} transparent opacity=${.5} depthWrite=${false}/></mesh>`;
+}
+function Barriers(){
+  const st=useStore(),S=st.view;if(!S)return null;
+  return html`<group>${S.bars.map(b=>html`<${BarCell} key=${'b'+b.i+'-'+b.owner+'-'+b.life} b=${b}/>`)}</group>`;
+}
+function VFX(){
+  const inst=useRef(),rings=useRef([]),arrows=useRef([]),afters=useRef([]),beams=useRef([]);
+  const dummy=useMemo(()=>new THREE.Object3D(),[]),col=useMemo(()=>new THREE.Color(),[]);
+  useFrame((_,dt)=>{
+    const d=Math.min(dt,.05)*store.timeScale,P=FX.parts;
+    for(let i=P.length-1;i>=0;i--){
+      const p=P[i];p.life-=d;if(p.life<=0){P[i]=P[P.length-1];P.pop();continue;}
+      p.vy-=p.grav*d;p.x+=p.vx*d;p.y+=p.vy*d;p.z+=p.vz*d;
+      if(p.y<.02&&p.vy<0){p.y=.02;p.vy*=-.3;p.vx*=.6;p.vz*=.6;}
+    }
+    const m=inst.current;
+    if(m){
+      m.count=P.length;
+      for(let i=0;i<P.length;i++){const p=P[i];dummy.position.set(p.x,p.y,p.z);dummy.scale.setScalar(Math.max(.001,p.size*Math.min(1,p.life/p.max*2.2)));dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);col.setHex(p.col);m.setColorAt(i,col);}
+      m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;
+    }
+    FX.rings=FX.rings.filter(r=>{r.t+=d;return r.t<r.dur;});
+    for(let i=0;i<RING_CAP;i++){
+      const mesh=rings.current[i];if(!mesh)continue;const r=FX.rings[i];
+      if(!r){mesh.visible=false;continue;}
+      const k=r.t/r.dur,e=1-Math.pow(1-k,3);mesh.visible=true;mesh.position.set(r.x,r.y,r.z);mesh.scale.setScalar(Math.max(.01,r.r1*e));
+      mesh.material.opacity=(1-k)*.9;mesh.material.color.setHex(r.col);
+    }
+    for(const a of FX.arrows){
+      a.t+=d;
+      if(a.t>=a.dur&&!a.done){a.done=true;if(a.hit)a.hit();}
+      if(a.done)a.age+=d;
+    }
+    for(let i=0;i<ARROW_POOL;i++){
+      const g=arrows.current[i];if(!g)continue;const a=FX.arrows[i];
+      if(!a||a.t<0||a.age>.7){g.visible=false;continue;}
+      const k=Math.min(1,a.t/a.dur),k2=Math.min(1.02,k+.03);
+      const px=a.sx+(a.tx-a.sx)*k,pz=a.sz+(a.tz-a.sz)*k,py=a.sy+(a.ty-a.sy)*k+Math.sin(Math.PI*k)*1.1;
+      const nx=a.sx+(a.tx-a.sx)*k2,nz=a.sz+(a.tz-a.sz)*k2,ny=a.sy+(a.ty-a.sy)*k2+Math.sin(Math.PI*Math.min(1,k2))*1.1;
+      g.visible=true;g.position.set(px,py,pz);g.lookAt(nx+ (k>=1?0:0),ny-(k>=1?.3:0),nz);
+      if(!a.done&&Math.random()<.5)FX.burst(px,py,pz,1,0xfff0b0,.3,.3,.04,0,.2);
+    }
+    FX.arrows=FX.arrows.filter(a=>a.age<=.7);
+    for(const a of FX.afters)a.t+=d;
+    FX.afters=FX.afters.filter(a=>a.t<a.dur);
+    for(let i=0;i<AFTER_POOL;i++){
+      const mesh=afters.current[i];if(!mesh)continue;const a=FX.afters[i];
+      if(!a||a.t<0){mesh.visible=false;continue;}
+      const k=a.t/a.dur;mesh.visible=true;mesh.position.set(a.x,.14,a.z);mesh.material.opacity=(1-k)*.6;mesh.material.color.setHex(a.col);mesh.scale.set(1+k*.3,1,1+k*.3);
+    }
+    for(const b of FX.beams)b.t+=d;
+    FX.beams=FX.beams.filter(b=>b.t<b.dur);
+    for(let i=0;i<BEAM_POOL;i++){
+      const mesh=beams.current[i];if(!mesh)continue;const b=FX.beams[i];
+      if(!b||b.t<0){mesh.visible=false;continue;}
+      const k=b.t/b.dur,fall=Math.min(1,k*5);mesh.visible=true;mesh.position.set(b.x,(1-fall)*7,b.z);
+      mesh.scale.set(1+k*1.2,1,1+k*1.2);mesh.material.opacity=(1-k)*.75;mesh.material.color.setHex(b.col);
+    }
+  });
+  const arr=n=>Array.from({length:n},(_,i)=>i);
+  const add=(c)=>({color:c,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,side:THREE.DoubleSide});
+  return html`<group>
+    <instancedMesh ref=${inst} args=${[null,null,PART_CAP]} frustumCulled=${false} raycast=${noRay}><icosahedronGeometry args=${[1,0]}/><meshBasicMaterial transparent depthWrite=${false} blending=${THREE.AdditiveBlending} toneMapped=${false}/></instancedMesh>
+    ${arr(RING_CAP).map(i=>html`<mesh key=${'r'+i} ref=${el=>{rings.current[i]=el;}} geometry=${GFX.fxRing} visible=${false} raycast=${noRay}><meshBasicMaterial args=${[add('#ffffff')]}/></mesh>`)}
+    ${arr(ARROW_POOL).map(i=>html`<group key=${'a'+i} ref=${el=>{arrows.current[i]=el;}} visible=${false}>
+      <mesh geometry=${GFX.shaft} raycast=${noRay}><meshBasicMaterial color="#ffe9a8" toneMapped=${false}/></mesh>
+      <mesh geometry=${GFX.head} raycast=${noRay}><meshBasicMaterial color="#ffb21f" toneMapped=${false}/></mesh></group>`)}
+    ${arr(AFTER_POOL).map(i=>html`<mesh key=${'f'+i} ref=${el=>{afters.current[i]=el;}} geometry=${GFX.disc} visible=${false} raycast=${noRay}><meshBasicMaterial args=${[add('#7fe0ff')]}/></mesh>`)}
+    ${arr(BEAM_POOL).map(i=>html`<mesh key=${'m'+i} ref=${el=>{beams.current[i]=el;}} geometry=${GFX.beam} visible=${false} raycast=${noRay}><meshBasicMaterial args=${[add('#ffa24a')]}/></mesh>`)}
+  </group>`;
+}
+function Scene(){
+  const onTap=e=>{
+    e.stopPropagation&&e.stopPropagation();
+    const p=e.point,fx=p.x+4,fy=p.z+4.5,gx=Math.round(fx),gy=Math.round(fy);
+    if(gx<0||gx>8||gy<0||gy>9)return;
+    if(Math.hypot(fx-gx,fy-gy)>.75)return;   // 吸附最近交點；離交點太遠視為誤觸
+    handleCell(gy*9+gx);
+  };
+  return html`<${React.Fragment}>
+    <${Clock}/><${Rig}/><${Lights}/><${SkyDome}/><${Stars}/><${Board}/>
+    <${Pieces}/><${Markers}/><${Barriers}/><${VFX}/><${Debris}/><${AutoQ}/>
+    <mesh position=${[0,.2,0]} rotation=${[-Math.PI/2,0,0]} onClick=${onTap}>
+      <planeGeometry args=${[11,12]}/><meshBasicMaterial transparent opacity=${0} depthWrite=${false}/></mesh>
+  <//>`;
+}
+function GameCanvas(){
+  const st=useStore(),q=QUAL[st.settings.quality];
+  return html`<${R3F.Canvas} flat=${true} shadows=${q.shadow} dpr=${[1,q.dpr]} camera=${{fov:38,near:.1,far:300,position:[0,14,8]}}
+    gl=${{antialias:true,powerPreference:'high-performance'}} style=${{position:'absolute',inset:0}}><${Scene}/><//>`;
+}
+/* =====================================================================
+   MODULE C：UI（React + htm）— 主選單、HUD、抽屜、圖鑑、玩法說明、設定、測試
+   所有 UI 字體永久不低於 16px，禁止利用整體縮放間接縮小文字。
+   ===================================================================== */
+let BoundaryCls=null;
+function getBoundary(){
+  if(BoundaryCls)return BoundaryCls;
+  class B extends React.Component{
+    constructor(p){super(p);this.state={err:null};}
+    static getDerivedStateFromError(e){return {err:e};}
+    componentDidCatch(e){console.error(e);}
+    render(){return this.state.err?this.props.fallback(this.state.err,()=>this.setState({err:null})):this.props.children;}
+  }
+  BoundaryCls=B;return B;
+}
+const qcmd=k=>XQ.CMD[k],qglb=k=>XQ.GLB[k];
+function statusText(p){
+  const a=[];
+  if(p.shadow)a.push('影子・剩餘 '+Math.max(0,p.life)+' 回合'+(p.life<=0?'（消散中）':''));
+  if(p.stun>0)a.push('定身 '+p.stun+' 回合');
+  if(p.type==='G')a.push('鬼：八方向一格');
+  if(p.ghost&&p.ghostBy===0&&p.side!==0)a.push('你的內鬼（點擊可揭露）');
+  return a.length?'・'+a.join('・'):'';
+}
+function infoText(st){
+  const g=st.game,S=g.S,ui=st.ui;
+  if(S.winner!==null)return '對局結束：'+(S.winner==='draw'?'和棋':XQ.SIDE[S.winner]+'勝')+'（'+S.reason+'）';
+  if(S.turn!==0)return st.thinking?'AI 思考中（Web Worker 搜尋，不阻塞畫面）':'AI 行動中…';
+  const gp=id=>XQ.byId(S,id);
+  switch(ui.m){
+    case 'sel':{const p=gp(ui.id);return p?pname(p)+' '+cstr(p.y*9+p.x)+'・可走 '+ui.dests.length+' 處'+statusText(p):'';}
+    case 'confirm':{const p=gp(ui.id);return '移動 '+pname(p)+' 至 '+cstr(ui.to)+'？按「確認」或再點一次該處';}
+    case 'skillPick':return '請點選高亮的己方'+qcmd(ui.sk).piece+'作為發動者';
+    case 'skillTarget':return (ui.sk==='R'||ui.sk==='H')?'點選黃色提示格作為終點／落點':'點選目標（中心）格';
+    case 'skillConfirm':return '預覽：'+qcmd(ui.sk).skill+'・影響敵方 '+ui.action.aff.length+' 子（紅圈）'+(ui.opts?'；可改點其他目標':'');
+    case 'shPick':return '請點選要生成影子的己方棋子';
+    case 'shDirs':return '點青色提示格生成影子（每個方向最多一個），已選 '+Object.keys(ui.chosen).length+' 個';
+    case 'expose':return '揭露這顆內鬼？會消耗本回合行動，鬼轉為你控制';
+    default:
+      if(ui.ins){const p=gp(ui.ins);if(p)return (p.side===0?'己方 ':'敵方 ')+pname(p)+' '+cstr(p.y*9+p.x)+statusText(p);}
+      return S.movesLeft===2?'額外行動：請再走一步（不可吃將帥、不可用技能）':'輪到你（紅）：點選己方棋子';
+  }
+}
+
+/* ---------- 迷你棋盤（圖鑑示意；以規則引擎產生走法，確保說明與實際一致） ---------- */
+function MiniBoard({pieces,marks,cell}){
+  const ref=useRef();cell=cell||30;
+  const key=JSON.stringify([pieces,marks]);
+  useEffect(()=>{
+    const c=ref.current;if(!c)return;const dpr=Math.min(2,window.devicePixelRatio||1);
+    const W=cell*9,H=cell*10;c.width=W*dpr;c.height=H*dpr;c.style.width=W+'px';c.style.height=H+'px';
+    const x=c.getContext('2d');x.scale(dpr,dpr);
+    x.fillStyle='#f9e6b6';x.fillRect(0,0,W,H);
+    x.fillStyle='rgba(140,220,240,.55)';x.fillRect(0,cell*4.5,W,cell);
+    x.strokeStyle='#8a5a3c';x.lineWidth=1.5;
+    const px=i=>(i+.5)*cell,py=j=>(j+.5)*cell;
+    for(let j=0;j<10;j++){x.beginPath();x.moveTo(px(0),py(j));x.lineTo(px(8),py(j));x.stroke();}
+    for(let i=0;i<9;i++){x.beginPath();if(i===0||i===8){x.moveTo(px(i),py(0));x.lineTo(px(i),py(9));}else{x.moveTo(px(i),py(0));x.lineTo(px(i),py(4));x.moveTo(px(i),py(5));x.lineTo(px(i),py(9));}x.stroke();}
+    [[3,0,5,2],[5,0,3,2],[3,7,5,9],[5,7,3,9]].forEach(a=>{x.beginPath();x.moveTo(px(a[0]),py(a[1]));x.lineTo(px(a[2]),py(a[3]));x.stroke();});
+    for(const m of marks||[]){
+      x.fillStyle=m.c||'#17c3a1';x.strokeStyle=m.c||'#17c3a1';
+      if(m.shape==='sq'){x.globalAlpha=.55;x.fillRect(px(m.x)-cell*.45,py(m.y)-cell*.45,cell*.9,cell*.9);x.globalAlpha=1;}
+      else if(m.shape==='ring'){x.lineWidth=3;x.beginPath();x.arc(px(m.x),py(m.y),cell*.44,0,7);x.stroke();}
+      else{x.beginPath();x.arc(px(m.x),py(m.y),cell*.17,0,7);x.fill();}
+    }
+    for(const p of pieces||[]){
+      const ink=p.g?PCOL.gInk:PCOL.ink[p.s];
+      x.fillStyle=p.g?'#efe4ff':'#fff4d6';x.beginPath();x.arc(px(p.x),py(p.y),cell*.43,0,7);x.fill();
+      x.lineWidth=2.5;x.strokeStyle=ink;x.stroke();
+      x.fillStyle=ink;x.font='900 '+Math.round(cell*.6)+'px '+CJK_FONT;x.textAlign='center';x.textBaseline='middle';
+      x.fillText(XQ.NAMES[p.t][p.s],px(p.x),py(p.y)+1);
+    }
+  },[key]);
+  return html`<canvas ref=${ref} className="mini"/>`;
+}
+function moveDiagram(t){
+  const S=XQ.emptyState(),setup={
+    K:{p:[[4,8]]},A:{p:[[4,8]]},E:{p:[[2,7]]},H:{p:[[4,5]]},R:{p:[[4,5]],b:[[4,2,1,'P'],[1,5,0,'P']]},
+    C:{p:[[4,5]],b:[[4,3,1,'P'],[4,1,1,'R']]},P:{p:[[4,6],[2,3]]},G:{p:[[4,5]]}
+  }[t];
+  const pieces=[],marks=[],ps=[];
+  for(const q of setup.p){const p=XQ.addPiece(S,t,0,q[0],q[1]);ps.push(p);pieces.push({t:t,s:0,x:q[0],y:q[1],g:t==='G'});}
+  for(const b of setup.b||[]){XQ.addPiece(S,b[3],b[2],b[0],b[1]);pieces.push({t:b[3],s:b[2],x:b[0],y:b[1]});}
+  for(const p of ps){const o=[];XQ.genPiece(S,p,o);for(const i of o)marks.push({x:i%9,y:(i/9)|0,c:S.b[i]?'#ff4f78':'#17c3a1',shape:S.b[i]?'ring':'dot'});}
+  return {pieces:pieces,marks:marks};
+}
+function horseDiagram(){
+  const marks=[],lines=[];
+  for(const d of XQ.HJ){
+    const lx=Math.abs(d[0])===2?4+d[0]/2:4,ly=Math.abs(d[1])===2?5+d[1]/2:5,rx=4+Math.sign(d[0]),ry=5+Math.sign(d[1]);
+    marks.push({x:lx,y:ly,c:'#47c8f5',shape:'sq'});marks.push({x:rx,y:ry,c:'#ff4f78',shape:'sq'});marks.push({x:4+d[0],y:5+d[1],c:'#17c3a1',shape:'dot'});
+    lines.push('馬 (4,5)→('+(4+d[0])+','+(5+d[1])+')：蹩腳格 ('+lx+','+ly+')；雙絆新增阻擋格 ('+rx+','+ry+')');
+  }
+  return {pieces:[{t:'H',s:1,x:4,y:5}],marks:marks,lines:lines};
+}
+
+/* ---------- 小元件 ---------- */
+function Toggle({label,on,onClick}){
+  return html`<button className=${'btn flat'+(on?' on':'')} style=${{width:'100%',justifyContent:'space-between'}} onClick=${onClick}><span>${label}</span><b>${on?'開':'關'}</b></button>`;
+}
+function PanelFrame({title,onClose,children,tabs}){
+  return html`<div className="panel">
+    <div className="panel-h"><h2 className="grow">${title}</h2><button className="btn" onClick=${onClose}>關閉</button></div>
+    ${tabs||null}
+    <div className="panel-b">${children}</div></div>`;
+}
+function Sheet({title,onClose,children}){
+  return html`<${React.Fragment}><div className="scrim" onClick=${onClose}></div>
+    <div className="sheet"><div className="panel-h"><h2 className="grow">${title}</h2><button className="btn" onClick=${onClose}>關閉</button></div>
+    <div className="panel-b">${children}</div></div><//>`;
+}
+const closeSheet=()=>{store.sheet=null;emit();};
+const closePanel=()=>{store.panel=null;emit();};
+
+/* ---------- 主選單 ---------- */
+function Menu(){
+  const st=useStore(),c=st.cfg,cosmic=c.mode==='cosmic',cmds=Object.keys(XQ.CMD),A=XQ.CFG.AI[c.diff];
+  const toggleG=k=>{
+    const i=c.pot.glb.indexOf(k);
+    if(i>=0)c.pot.glb.splice(i,1);else if(c.pot.glb.length<2)c.pot.glb.push(k);else{toast('全體潛能最多選 2 個，請先取消一個');return;}
+    emit();
+  };
+  const cm=qcmd(c.pot.cmd);
+  const slot=(label,txt,cls)=>html`<div className=${'slot '+cls}><span className="muted">${label}</span><b>${txt}</b></div>`;
+  return html`<div className="menu">
+    <h1 className="title">星河象棋</h1>
+    <p className="sub muted">與 AI 一對一對戰・翡翠星河版</p>
+    <div className="card"><h4>模式</h4>
+      <div className="seg"><button className=${'btn'+(!cosmic?' on':'')} onClick=${()=>{c.mode='normal';emit();}}>正常模式</button>
+      <button className=${'btn'+(cosmic?' on':'')} onClick=${()=>{c.mode='cosmic';emit();}}>宇宙模式</button></div>
+      <p className="muted" style=${{margin:'8px 0 0'}}>${cosmic?'宇宙模式：攜帶 1 個統領潛能＋2 個全體潛能，配置在開局前完成。':'正常模式：完整中國象棋規則，沒有潛能與技能。'}</p></div>
+    <div className="card"><h4>AI 難度</h4>
+      <div className="seg">${['easy','std','master'].map(k=>html`<button key=${k} className=${'btn'+(c.diff===k?' on':'')} onClick=${()=>{c.diff=k;emit();}}>${XQ.CFG.AI[k].name}</button>`)}</div>
+      <p className="muted" style=${{margin:'8px 0 0'}}>時間預算 ${(A.ms/1000).toFixed(1)} 秒・最大搜尋深度 ${A.depth}${A.noise?'・刻意加入隨機失誤':''}（實際深度會在狀態面板公開）</p></div>
+    ${cosmic?html`<div className="card"><h4>潛能配置（開局前完成）</h4>
+      <div className="slots">
+        ${slot('左・全體',c.pot.glb[0]?qglb(c.pot.glb[0]).name:'未選','full')}
+        ${slot('中・統領',cm.name,'cmd')}
+        ${slot('右・全體',c.pot.glb[1]?qglb(c.pot.glb[1]).name:'未選','full')}</div>
+      <h4 style=${{margin:'12px 0 6px'}}>統領潛能（選 1）</h4>
+      <div className="chips">${cmds.map(k=>html`<button key=${k} className=${'btn'+(c.pot.cmd===k?' on':'')} onClick=${()=>{c.pot.cmd=k;emit();}}>${qcmd(k).name}</button>`)}</div>
+      <p className="muted" style=${{margin:'8px 0 0'}}><b>被動「${cm.passive}」：</b>${cm.pdesc}<br/><b>主動「${cm.skill}」：</b>${cm.sdesc}</p>
+      <h4 style=${{margin:'12px 0 6px'}}>全體潛能（選 2）</h4>
+      <div className="chips">${['T','F','S'].map(k=>html`<button key=${k} className=${'btn'+(c.pot.glb.indexOf(k)>=0?' on':'')} onClick=${()=>toggleG(k)}>${qglb(k).name}</button>`)}</div>
+      ${c.pot.glb.map(k=>html`<p key=${k} className="muted" style=${{margin:'8px 0 0'}}><b>${qglb(k).name}：</b>${qglb(k).desc}</p>`)}
+      <p className="muted" style=${{margin:'8px 0 0'}}>AI 會隨機攜帶 1 個統領＋2 個全體潛能，開局時雙方潛能全部公開。</p></div>`:null}
+    <button className="btn primary" disabled=${cosmic&&c.pot.glb.length!==2} onClick=${startGame}>開始下棋</button>
+    <div className="row"><button className="btn grow" onClick=${()=>{store.panel='codex';emit();}}>象棋圖鑑</button>
+      <button className="btn grow" onClick=${()=>{store.panel='howto';emit();}}>玩法說明</button>
+      <button className="btn grow" onClick=${()=>{store.panel='settings';emit();}}>設定</button></div>
+    <p className="muted" style=${{textAlign:'center',margin:'4px 0 8px'}}>版本 v${XQ.CFG.VERSION}・建議透過 HTTP／HTTPS 開啟（file:// 可能無法載入模組與 WASM）</p>
+  </div>`;
+}
+
+/* ---------- 遊戲畫面 ---------- */
+function Pills(){
+  const st=useStore(),S=st.game.S;
+  if(S.mode!=='cosmic')return null;
+  const mine=S.pots[0],theirs=S.pots[1],out=[];
+  if(mine.cmd)out.push(html`<span key="a" className=${'pill'+(S.used[0]?'':' warn')}>技能 ${S.used[0]?0:1}/1</span>`);
+  if(mine.glb.indexOf('S')>=0)out.push(html`<span key="b" className="pill cy">影 CD ${S.cd[0]}</span>`);
+  const sh=S.pcs.filter(p=>p.alive&&p.shadow&&p.side===0);
+  if(sh.length)out.push(html`<span key="c" className="pill cy">影壽命 ${sh.map(p=>Math.max(0,p.life)).join('・')}</span>`);
+  if(theirs.cmd)out.push(html`<span key="d" className="pill">敵技 ${S.used[1]?0:1}/1</span>`);
+  if(S.movesLeft===2)out.push(html`<span key="e" className="pill warn">額外行動</span>`);
+  return html`<div className="chiprow">${out}</div>`;
+}
+function GameScreen(){
+  const st=useStore(),g=st.game;if(!g)return null;
+  const S=g.S,ui=st.ui,cosmic=S.mode==='cosmic',Bd=getBoundary();
+  const round=Math.floor(S.ply/2)+1;
+  const turnText=S.winner!==null?'對局結束':(S.turn===0?'你的回合（紅方）':'AI 回合（黑方）');
+  const pick=['skillPick','skillTarget','shPick'];
+  const showBar=['confirm','skillConfirm','shDirs','expose'].indexOf(ui.m)>=0||pick.indexOf(ui.m)>=0;
+  const canConfirm=ui.m==='shDirs'?Object.keys(ui.chosen).length>0:true;
+  const label=({confirm:'確認走子',skillConfirm:'確認發動',shDirs:'確認施放',expose:'確認揭露'})[ui.m];
+  const chosenN=ui.m==='shDirs'?Object.keys(ui.chosen).length:0;
+  const locked=st.busy||st.thinking||S.turn!==0||S.winner!==null;
+  return html`<div className="game">
+    <div className="topbar"><div className="turn">${turnText}${st.thinking?html`<span className="spin" style=${{display:'inline-block',marginLeft:8,verticalAlign:'middle'}}></span>`:null}
+      <div className="muted" style=${{fontSize:16,fontWeight:600}}>第 ${round} 回合・${cosmic?'宇宙':'正常'}・${XQ.CFG.AI[st.cfg.diff].name}</div></div>
+      <button className="btn" onClick=${()=>{st.sheet='menu';emit();}}>選單</button></div>
+    <${Pills}/>
+    <div className="cwrap">
+      <${Bd} fallback=${(e,retry)=>html`<div className="card" style=${{margin:16}}><h3>3D 場景發生錯誤</h3><p>${String(e&&e.message||e)}</p><button className="btn primary" onClick=${retry}>重試</button></div>`}><${GameCanvas}/><//>
+      ${st.banner?html`<div className="banner"><span className="t">${st.banner.title}</span><span className="s">${st.banner.sub}</span></div>`:null}
+      ${st.thinking?html`<div className="think"><span><i className="spin"></i>AI 思考中…</span></div>`:null}
+    </div>
+    <div className="infoLine"><div className="txt">${infoText(st)}</div>
+      ${showBar?html`<button className="btn" onClick=${cancelUI}>取消</button>`:null}
+      ${showBar&&label?html`<button className="btn primary" style=${{minHeight:48,fontSize:16}} disabled=${!canConfirm||st.busy} onClick=${confirmUI}>${label}${chosenN?'('+chosenN+')':''}</button>`:null}</div>
+    <div className="dock">
+      ${cosmic?html`<button className="btn" disabled=${locked} onClick=${()=>{st.sheet='skill';emit();}}>技能</button>`:null}
+      <button className="btn" onClick=${()=>{st.sheet='status';emit();}}>狀態</button>
+      <button className="btn" disabled=${st.busy||st.thinking} onClick=${undo}>悔棋</button>
+      <button className="btn" onClick=${()=>{st.sheet='menu';emit();}}>選單</button>
+    </div>
+  </div>`;
+}
+function SkillSheet(){
+  const st=useStore(),S=st.game.S,cm=S.pots[0].cmd,glb=S.pots[0].glb,locked=st.busy||S.turn!==0||S.winner!==null;
+  const c=cm?qcmd(cm):null,hidden=S.pcs.filter(p=>p.alive&&p.ghost&&p.ghostBy===0).length;
+  return html`<${Sheet} title="技能與潛能" onClose=${closeSheet}>
+    ${c?html`<div className="card"><h3>統領主動：${c.skill}</h3>
+      <div><span className="tag gold">${c.name}</span><span className="tag">${c.count}</span><span className="tag">${S.used[0]?'已使用':'可使用'}</span></div>
+      <div className="kv"><b>目標</b><span>${c.target}</span><b>範圍</b><span>${c.range}</span><b>持續</b><span>${c.dur}</span><b>冷卻</b><span>${c.cd}</span></div>
+      <p>${c.sdesc}</p>
+      <p className="muted">${cm==='K'?'不消耗走棋機會，發動後本回合可走兩步。':'發動會消耗本回合的走棋機會。'}流程：選技能 → 選目標 → 範圍預覽 → 確認／取消 → 演出 → 結算；取消不消耗次數。</p>
+      <button className="btn coral" style=${{width:'100%'}} disabled=${locked||!XQ.skillAvail(S,0,cm)} onClick=${startSkill}>${S.used[0]?'本局已使用':'發動 '+c.skill}</button></div>
+    <div className="card"><h3>統領被動：${c.passive}</h3><p>${c.pdesc}</p><p className="muted">被動持續作用於敵方，無需發動。</p></div>`:null}
+    ${glb.indexOf('S')>=0?html`<div className="card"><h3>形影暫離</h3>
+      <div><span className="tag teal">${S.cd[0]===0?'可施放':'冷卻中・剩餘 '+S.cd[0]+' 回合'}</span><span className="tag">冷卻 ${XQ.CFG.SHADOW_CD} 回合</span></div>
+      <p>${qglb('S').desc}</p>
+      <button className="btn purple" style=${{width:'100%'}} disabled=${locked||!XQ.shadowReady(S,0)} onClick=${startShadow}>施放形影暫離</button></div>`:null}
+    ${glb.indexOf('T')>=0?html`<div className="card"><h3>終止交易</h3><p>${qglb('T').desc}</p>
+      <p><b>目前尚未揭露的內鬼：${hidden} 名。</b>（只有你知道；棋盤上帶有紫色「內」標記）。直接點擊該棋子即可揭露（需確認）。</p></div>`:null}
+    ${glb.indexOf('F')>=0?html`<div className="card"><h3>飛像過河</h3><p>${qglb('F').desc}</p></div>`:null}
+  <//>`;
+}
+function StatusSheet(){
+  const st=useStore(),g=st.game,S=g.S,cosmic=S.mode==='cosmic';
+  const mine=S.pcs.filter(p=>p.alive&&p.side===0&&(p.shadow||p.stun>0)),theirs=S.pcs.filter(p=>p.alive&&p.side===1&&(p.shadow||p.stun>0));
+  const line=p=>html`<div key=${p.id}>${pname(p)} ${cstr(p.y*9+p.x)}${statusText(p)}</div>`;
+  const ai=g.aiStats,A=XQ.CFG.AI[st.cfg.diff];
+  return html`<${Sheet} title="狀態與戰鬥紀錄" onClose=${closeSheet}>
+    <div className="card"><h3>對局</h3><div className="kv"><b>模式</b><span>${cosmic?'宇宙模式':'正常模式'}</span><b>回合</b><span>第 ${Math.floor(S.ply/2)+1} 回合（${XQ.SIDE[S.turn]}行動）</span>
+      <b>難度</b><span>${A.name}（預算 ${(A.ms/1000).toFixed(1)} 秒、最大深度 ${A.depth}）</span></div></div>
+    ${cosmic?html`<div className="card"><h3>雙方公開潛能</h3>
+      <p><span className="tag red">紅方（你）</span>${potText(S.pots[0])}</p><p><span className="tag teal">黑方（AI）</span>${potText(S.pots[1])}</p>
+      <div className="kv"><b>你的技能</b><span>${S.pots[0].cmd?(S.used[0]?'已用 0/1':'剩餘 1/1'):'—'}</span><b>AI 技能</b><span>${S.pots[1].cmd?(S.used[1]?'已用 0/1':'剩餘 1/1'):'—'}</span>
+      <b>你的影 CD</b><span>${S.pots[0].glb.indexOf('S')>=0?(S.cd[0]===0?'可施放':S.cd[0]+' 回合'):'—'}</span><b>AI 影 CD</b><span>${S.pots[1].glb.indexOf('S')>=0?(S.cd[1]===0?'可施放':S.cd[1]+' 回合'):'—'}</span></div></div>
+    <div className="card"><h3>影子與狀態</h3>
+      <b>己方</b>${mine.length?mine.map(line):html`<div className="muted">無</div>`}
+      <b>敵方</b>${theirs.length?theirs.map(line):html`<div className="muted">無</div>`}
+      <b>屏障</b>${S.bars.length?html`<div>${S.bars.length} 格（${S.bars.map(b=>cstr(b.i)).join(' ')}）</div>`:html`<div className="muted">無</div>`}</div>`:null}
+    <div className="card"><h3>AI 搜尋資訊（啟發式）</h3>${ai?html`<div className="kv"><b>完成深度</b><span>${ai.depth}</span><b>節點數</b><span>${ai.nodes}</span><b>用時</b><span>${ai.ms} ms</span>
+      <b>啟發式評分</b><span>${ai.score>0?'+':''}${ai.score}（AI 視角、單位約 1/100 兵；不是勝率）</span></div>`:html`<div className="muted">AI 尚未行動。</div>`}</div>
+    <details className="card" open><summary>戰鬥紀錄（${g.log.length}）</summary><div className="log">${g.log.slice().reverse().map((l,i)=>html`<div key=${i}>${l}</div>`)}</div></details>
+  <//>`;
+}
+function MenuSheet(){
+  const st=useStore(),g=st.game,over=g.S.winner!==null;
+  return html`<${Sheet} title="選單" onClose=${closeSheet}>
+    <div style=${{display:'grid',gap:10}}>
+      <button className="btn primary" style=${{fontSize:18,minHeight:52}} onClick=${closeSheet}>繼續對局</button>
+      ${canFullscreen()&&!isFullscreen()?html`<button className="btn" onClick=${()=>{enterFullscreen();closeSheet();}}>進入全螢幕</button>`:null}
+      <button className="btn" onClick=${()=>{st.panel='settings';st.sheet=null;emit();}}>設定</button>
+      <button className="btn" onClick=${()=>{st.panel='codex';st.sheet=null;emit();}}>象棋圖鑑</button>
+      <button className="btn" onClick=${()=>{st.panel='howto';st.sheet=null;emit();}}>玩法說明</button>
+      <button className="btn" onClick=${()=>{if(confirm('重新開始本局？（宇宙模式會重新抽取內鬼）')){newMatch();}}}>重新開始</button>
+      <button className="btn coral" disabled=${over||st.busy} onClick=${()=>{if(confirm('確定認輸？'))surrender();}}>認輸</button>
+      <button className="btn" onClick=${()=>{g.token=Math.random();store.screen='menu';store.sheet=null;store.thinking=false;emit();}}>回主選單</button>
+    </div><//>`;
+}
+function ResultModal(){
+  const st=useStore(),g=st.game,S=g.S;
+  if(S.winner===null||st.modalClosed||st.busy)return null;
+  const w=S.winner,title=w==='draw'?'和棋':w===0?'你獲勝！':'AI 獲勝';
+  return html`<div className="modal"><div className="card"><h2>${title}</h2><p className="muted">${S.reason}</p>
+    <div style=${{display:'grid',gap:8}}>
+      <button className="btn primary" onClick=${newMatch}>再來一局</button>
+      <button className="btn" onClick=${undo}>悔棋（回到你上一手之前）</button>
+      <button className="btn" onClick=${()=>{st.modalClosed=true;emit();}}>查看棋盤</button>
+      <button className="btn" onClick=${()=>{store.screen='menu';emit();}}>回主選單</button></div></div></div>`;
+}
+
+/* ---------- 圖鑑 ---------- */
+function Codex(){
+  const [tab,setTab]=useState('piece');
+  const tabs=[['piece','棋種'],['pot','十種潛能'],['cmd','七統領'],['rule','規則・確認表']];
+  const tabBar=html`<div className="tabs">${tabs.map(t=>html`<button key=${t[0]} className=${'btn'+(tab===t[0]?' on':'')} onClick=${()=>setTab(t[0])}>${t[1]}</button>`)}</div>`;
+  let body=null;
+  if(tab==='piece'){
+    body=html`<div>
+      <div className="card"><p className="muted" style=${{margin:0}}>座標寫法 (x,y)：x 由左到右 0～8，y 由上到下 0～9；紅方在下、黑方在上。綠點＝可走，紅圈＝可吃。示意圖由規則引擎直接產生。</p></div>
+      ${['K','A','E','H','R','C','P','G'].map(t=>{const d=moveDiagram(t);return html`<div key=${t} className="card"><h3>${XQ.NAMES[t][0]}${t==='G'?'':'／'+XQ.NAMES[t][1]}</h3><p>${XQ.PIECE_INFO[t]}</p><${MiniBoard} pieces=${d.pieces} marks=${d.marks}/></div>`;})}
+      <div className="card"><h3>共通規則</h3><p>不可自陷將軍、必須解將；將帥不可照面；將死或困斃（無合法行動）判負。河界在第 4 與第 5 橫線之間。</p></div></div>`;
+  }else if(tab==='pot'){
+    body=html`<div>
+      <div className="card"><h3>宇宙模式潛能配置</h3><p>攜帶三個：左＝全體潛能、中＝統領潛能、右＝全體潛能。七種統領中選 1；三種全體中選 2；不可重複、槽位不可混用。AI 遵守同樣配置規則，雙方攜帶的潛能公開。</p></div>
+      ${['T','F','S'].map(k=>html`<div key=${k} className="card"><h3>${qglb(k).name}<span className="tag purple">全體</span></h3><p>${qglb(k).desc}</p></div>`)}
+      ${Object.keys(XQ.CMD).map(k=>{const c=qcmd(k);return html`<div key=${k} className="card"><h3>${c.name}<span className="tag gold">統領</span></h3><p><b>被動「${c.passive}」：</b>${c.pdesc}</p><p><b>主動「${c.skill}」：</b>${c.sdesc}</p></div>`;})}</div>`;
+  }else if(tab==='cmd'){
+    const hd=horseDiagram();
+    body=html`<div>${Object.keys(XQ.CMD).map(k=>{const c=qcmd(k);return html`<div key=${k} className="card"><h3>${c.name}（${c.piece}）</h3>
+      <p><span className="tag red">被動</span><b>${c.passive}</b>（作用於敵方）<br/>${c.pdesc}</p>
+      <p><span className="tag teal">主動</span><b>${c.skill}</b><br/>${c.sdesc}</p>
+      <div className="kv"><b>目標</b><span>${c.target}</span><b>範圍</b><span>${c.range}</span><b>次數</b><span>${c.count}</span><b>持續</b><span>${c.dur}</span><b>CD</b><span>${c.cd}</span></div>
+      ${k==='H'?html`<h4 style=${{marginTop:12}}>雙絆鎖蹄示意圖（黑馬在 (4,5)）</h4>
+        <p className="muted" style=${{margin:'0 0 4px'}}>藍格＝原本蹩馬腳的馬腳；紅格＝雙絆新增的對角中繼阻擋格；綠點＝落點。</p>
+        <${MiniBoard} pieces=${hd.pieces} marks=${hd.marks}/>${hd.lines.map((l,i)=>html`<div key=${i}>${l}</div>`)}`:null}</div>`;})}</div>`;
+  }else{
+    const V=XQ.CFG.VAL;
+    const L=(arr)=>html`<ul style=${{margin:'4px 0',paddingLeft:20}}>${arr.map((t,i)=>html`<li key=${i}>${t}</li>`)}</ul>`;
+    body=html`<div>
+      <div className="card"><h3>A. 使用者已明確指定（不得修改）</h3>${L([
+        '七種統領的被動全部直接影響敵方（消除、限制、改變走法或施加公開負面狀態）。',
+        '孤卒殘陣：敵方兵／卒開局立即消失，只留初始位置正中間（第 5 路）一顆。',
+        '萬箭齊發：己方兵／卒化身弓兵，向前方 3×3 發射；前方依陣營決定；有範圍預覽；超出棋盤不計；不是整條直線。',
+        '飛像過河：我方「全體」所有棋種都能過河，沒有例外。',
+        '形影暫離：保留原本移動規則，額外加入八方向影子機制；每個新影子各自只存活 2 回合、獨立計時；技能 CD 8 回合。',
+        '終止交易：開局使敵方兩個兵／卒成為內鬼；敵方不知道；直接點擊內鬼棋子即暴露為「鬼」；鬼走周圍八方向一格（此規則不套用到形影暫離）。',
+        '所有統領主動技能每局只能使用一次。'])}</div>
+      <div className="card"><h3>B. 本版採用的補充設計（預設值，可集中調整）</h3>${L([
+        '統領 2～7 的被動／技能：炮架封鎖／星隕重砲、重軸鎖陣／破陣長虹、雙絆鎖蹄／踏月星躍、封象禁食／山河玉障、斷衛令／天羅地網、王域封行／君臨星河，皆為設計提案。',
+        '技能傷害：箭雨／重砲／衝鋒擊毀範圍內敵子；友軍不受影響；敵方將帥對擊毀與定身免疫；不得以技能直接刪除將帥。',
+        '行動消耗：統領技能與形影暫離、揭露內鬼都消耗本回合走棋機會；君臨星河例外，不消耗並多給一步。技能只能在己方可操作階段啟動，不會插入 AI 結算中途。',
+        '回合定義：某方自己完成一次行動＝該方一個回合。影子壽命、定身、CD 全部以「棋局回合計數」計算，與真實秒數、演出時間無關。',
+        '影子壽命：生成時 2，可在之後自己的 2 個回合行動；其後在所屬方下一回合開始時消散（若消散會讓對方將帥被吃，則延後到安全時才消散）。',
+        '形影暫離 CD：施放後顯示 8，自己每完成一個回合 −1，歸零後可再施放。',
+        '飛像過河配套：同時解除我方帥／將、仕／士的九宮限制（否則它們永遠無法過河），保留各步型與將帥安全、照面規則；不增加瞬移或兵卒橫走。',
+        '終止交易：揭露後的「鬼」轉為配置者控制；配置者從開局就知道內鬼位置；揭露消耗一個回合；因配置者知道位置，沒有「點錯」代價；內鬼由公開種子亂數、均勻地從敵方「剩餘」兵卒中不重複抽取，悔棋不重抽。',
+        '形影暫離：作用於一顆棋子；玩家在八方向各選最多一格（距離 1～2、路徑須為空格）；影子可獨立選取、移動、吃子、被吃；繼承本體棋種走法；本體被吃後影子仍存在；帥／將的影子不是君主，不計入將軍／照面／勝負，但可正常吃子。',
+        '重複局面與長將：同一局面出現 3 次判和（簡化裁決，長將亦判和），不宣稱完整符合所有競賽規則。',
+        '悔棋：還原到你上一手之前，並還原技能次數、CD、影子、狀態與秘密資訊。'])}</div>
+      <div className="card"><h3>開局效果順序（雙方同時結算）</h3>${L(['① 雙方統領被動「孤卒殘陣」各自對敵方同時結算（不分先後）。','② 雙方「終止交易」從結算後「剩餘」的敵方兵卒中抽取內鬼；若剩下不足 2 顆，內鬼數 = 剩餘數量，並公開於紀錄。','③ 紅方先手。'])}</div>
+      <div className="card"><h3>特殊規則衝突處理</h3>${L([
+        '新增規則同步套用於合法步、將軍判定、AI 與圖鑑（同一個引擎、同一份資料）。',
+        '技能不得留下不合法的將帥狀態：會讓己方將帥被將或照面的技能不可發動。',
+        '被定身的棋子不能行動，也不構成將軍威脅；封象禁食／王域封行使對應棋子不再構成吃子威脅。',
+        '屏障只阻擋敵方，不能當炮架；影子與屏障計入將軍與照面的相同判定。',
+        '特效時間不影響狀態持續回合；演出期間禁止重複提交指令。'])}</div>
+      <div className="card"><h3>正常模式 vs 宇宙模式</h3>${L(['正常模式：完整中國象棋規則，無潛能、無技能。','宇宙模式：在同一規則引擎上加入十種潛能；雙方各帶 1 統領＋2 全體；潛能公開、內鬼身份保密。'])}</div>
+      <div className="card"><h3>AI 公開資訊</h3>
+        <p>棋子估值：兵 ${V.P}（過河加分）、仕 ${V.A}、相 ${V.E}、馬 ${V.H}、車 ${V.R}、炮 ${V.C}、鬼 ${V.G}；影子估值＝本體×${XQ.CFG.SHADOW_FACTOR}×壽命係數；定身 ×0.75。位置評估：中路加成、兵過河與前進加成。</p>
+        <p>搜尋：迭代加深＋Alpha-Beta＋吃子靜態延伸；時間預算 入門 ${XQ.CFG.AI.easy.ms}ms／標準 ${XQ.CFG.AI.std.ms}ms／大師 ${XQ.CFG.AI.master.ms}ms，最大深度 ${XQ.CFG.AI.easy.depth}／${XQ.CFG.AI.std.depth}／${XQ.CFG.AI.master.depth}；超時使用「最後完整完成的深度」結果。技能與影子只在根節點評估。</p>
+        <p>AI 看不到對它保密的內鬼資料（搜尋前先過濾）。評分是啟發式，不是勝率。</p></div>
+    </div>`;
+  }
+  return html`<${PanelFrame} title="象棋圖鑑" onClose=${closePanel} tabs=${tabBar}>${body}<//>`;
+}
+function HowTo(){
+  const steps=[
+    ['基本操作','點選己方棋子 → 棋盤顯示可走位置 → 點選目標位置 → 按下「確認走子」（或再點一次同一處）。棋盤交點較密，點擊會自動吸附到最近交點，離交點過遠會被忽略以避免誤觸。'],
+    ['勝負','將死或困斃判負；同一局面重複 3 次判和（簡化裁決）。紅方（你）先手。'],
+    ['宇宙模式','開始前選 1 個統領潛能與 2 個全體潛能。對局中按下方「技能」開啟抽屜，查看被動、主動技能、冷卻與使用次數。'],
+    ['技能流程','選技能 → 選發動棋子 → 選目標 → 範圍預覽（半透明色塊與紅圈標示受影響的敵子）→ 確認／取消 → 鏡頭特寫演出 → 結算。取消不消耗次數。'],
+    ['形影暫離','選棋子後，在八個方向上點青色提示格，每個方向最多一個影子；確認後生成。影子是真實棋子，棋子上的數字是剩餘回合。'],
+    ['終止交易','開局時敵方有內鬼（只有你知道，帶紫色「內」標記）。直接點擊內鬼棋子並確認即可揭露，消耗一回合，之後「鬼」由你控制。'],
+    ['悔棋','「悔棋」回到你上一手之前，會還原技能、CD、影子與秘密資訊，內鬼不會重抽。'],
+    ['全螢幕','按下「開始下棋」時會嘗試全螢幕與直向鎖定；瀏覽器可能拒絕，此時照常進入遊戲，可在「選單」重新進入全螢幕。']
+  ];
+  return html`<${PanelFrame} title="玩法說明" onClose=${closePanel}>${steps.map(s=>html`<div key=${s[0]} className="card"><h3>${s[0]}</h3><p style=${{margin:0}}>${s[1]}</p></div>`)}<//>`;
+}
+function Settings(){
+  const st=useStore(),s=st.settings,tests=st.tests;
+  const tg=k=>()=>{s[k]=!s[k];applySettings();};
+  const run=()=>{st.tests='running';emit();setTimeout(()=>{st.tests=runTests();emit();},60);};
+  return html`<${PanelFrame} title="設定" onClose=${closePanel}>
+    <div className="card"><h3>畫質</h3><div className="seg">${['low','mid','high'].map(k=>html`<button key=${k} className=${'btn'+(s.quality===k?' on':'')} onClick=${()=>{s.quality=k;applySettings();}}>${QUAL[k].name}</button>`)}</div>
+      <p className="muted" style=${{margin:'8px 0 0'}}>不保證所有手機固定 60 FPS；幀率持續偏低時會自動降級。${st.qNote?'（'+st.qNote+'）':''}</p></div>
+    ${canFullscreen()?html`<div className="card"><button className="btn" style=${{width:'100%'}} onClick=${enterFullscreen}>${isFullscreen()?'已在全螢幕':'進入全螢幕'}</button>${st.fsFail?html`<p className="muted">此瀏覽器拒絕了全螢幕或方向鎖定，已改用安全區版面。</p>`:null}</div>`:null}
+    <div className="card"><h3>規則測試</h3><p className="muted">在你的瀏覽器中即時執行（涵蓋合法步、照面、蹩馬腳、塞象眼、炮架、七統領被動、飛像過河、影子、CD、開局衝突、AI 合法性等）。</p>
+      <button className="btn primary" style=${{minHeight:52,fontSize:18}} disabled=${tests==='running'} onClick=${run}>${tests==='running'?'執行中…':'執行規則測試'}</button>
+      ${Array.isArray(tests)?html`<p><b>${tests.filter(t=>t.ok).length} / ${tests.length} 通過</b></p>${tests.map((t,i)=>html`<div key=${i} className=${t.ok?'testok':'testbad'}>${t.ok?'✔ ':'✘ '}${t.name}${t.ok?'':'：'+t.msg}</div>`)}`:null}</div>
+  <//>`;
+}
+function Panels(){
+  const st=useStore();
+  return html`<${React.Fragment}>
+    ${st.screen==='game'&&st.game?html`<${ResultModal}/>`:null}
+    ${st.screen==='game'&&st.game&&st.sheet==='skill'?html`<${SkillSheet}/>`:null}
+    ${st.screen==='game'&&st.game&&st.sheet==='status'?html`<${StatusSheet}/>`:null}
+    ${st.screen==='game'&&st.game&&st.sheet==='menu'?html`<${MenuSheet}/>`:null}
+    ${st.panel==='codex'?html`<${Codex}/>`:null}
+    ${st.panel==='howto'?html`<${HowTo}/>`:null}
+    ${st.panel==='settings'?html`<${Settings}/>`:null}
+    ${st.toast?html`<div className="toast"><span>${st.toast.msg}</span></div>`:null}
+  <//>`;
+}
+function App(){
+  const st=useStore();
+  useEffect(()=>{
+    let was=isFullscreen();
+    const f=()=>{const now=isFullscreen();if(was&&!now&&store.screen==='game')toast('已退出全螢幕，可在「選單」重新進入',3000);was=now;};
+    document.addEventListener('fullscreenchange',f);document.addEventListener('webkitfullscreenchange',f);
+    document.documentElement.classList.toggle('reduce',!!store.settings.reduceMotion);
+    return()=>{document.removeEventListener('fullscreenchange',f);document.removeEventListener('webkitfullscreenchange',f);};
+  },[]);
+  return html`<div className="app">${st.screen==='menu'?html`<${Menu}/>`:html`<${GameScreen}/>`}<${Panels}/></div>`;
+}
+</script>
+</body>
+</html>
