@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 ==========================================================================
- 雙晶奇兵 · PRISM DUO —— v1.1.3
+ 雙晶奇兵 · PRISM DUO —— v1.2.3
  單一 HTML 檔 3D 即時對戰卡牌遊戲（直式 9:16，手機優先）
 
  【原創聲明】本作品遊戲名、卡牌、單位、建築、法術、符文、造型、UI、音效
@@ -13,7 +13,7 @@
    永不超出可視區、永不被系統導航列遮蓋。
  【版本策略】語意化版本 vMAJOR.MINOR.PATCH：
    PATCH = 數值平衡/修錯；MINOR = 新卡牌/新系統；MAJOR = 規則或存檔不相容。
-   版本號集中於 JS 常數 VERSION，主選單與標題同步顯示。目前：v1.1.3
+   版本號集中於 JS 常數 VERSION，主選單與標題同步顯示。目前：v1.2.3
  模組：BOOT / CONFIG / CARDS / RUNES / AUDIO / 3D / FX / MATCH / AI / HUD /
        MENU / DECK / CODEX / RULES
 ==========================================================================
@@ -24,7 +24,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>雙晶奇兵 PRISM DUO v1.1.3</title>
+<title>雙晶奇兵 PRISM DUO v1.2.3</title>
 <style>
 /* 所有字體不低於 16px —— 本樣式表中 font-size 最小值即為 16px */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -299,7 +299,7 @@ body.pseudo-fs #app{position:fixed;inset:0;width:100vw;height:100vh;height:100dv
    所有字體不低於 16px（JS 產生的 DOM 一律沿用 CSS 類別，不寫更小字級）
    版本策略：見檔案頂部註解；修改數值請同步遞增 PATCH。
    ===================================================================== */
-const VERSION='v1.1.3';
+const VERSION='v1.2.3';
 const CONFIG={
   ARENA:{HW:9,HL:16,RIVER:1.3,BRIDGE_X:5,BRIDGE_HW:1.5},
   POS:{kingZ:13.2,wingZ:9.2,wingX:5},
@@ -319,14 +319,14 @@ const $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t, rnd=(a,b)=>a+Math.random()*(b-a), DEG=Math.PI/180;
 const hex=n=>'#'+n.toString(16).padStart(6,'0');
 /* =====================================================================
-   CARDS —— 32 張（16 兵種 / 8 建築 / 8 法術），圖鑑與對局共用同一資料源
+   CARDS —— 36 張（18 兵種 / 9 建築 / 9 法術），圖鑑與對局共用同一資料源
    數值單位：range/splash/rad=格、speed=格/秒、atk=秒/次、life/dur/delay=秒
    ===================================================================== */
 const T_=(id,name,cost,em,o)=>Object.assign({id,name,cost,em,type:'troop',count:1,fly:false,targets:'ground',pref:'any',splash:0,size:1,r:.45,fx:{c:0xffffff}},o);
 const B_=(id,name,cost,em,o)=>Object.assign({id,name,cost,em,type:'building',count:1,fly:false,targets:'ground',pref:'any',splash:0,size:1,r:.9,speed:0,dmg:0,atk:0,range:0,fx:{c:o.col[0]}},o);
 const P_=(id,name,cost,em,o)=>Object.assign({id,name,cost,em,type:'spell'},o);
 const CARDS=[
- // ---- 兵種 16 ----
+ // ---- 兵種 18（含 2 至尊） ----
  T_('acorn','橡果兵',1,'🌰',{hp:190,dmg:55,atk:1.0,range:1,speed:3.3,role:'先鋒',desc:'便宜的單體先鋒，快攻與牽制首選。',shape:'kid',hat:'acorn',wp:'sword',col:[0xc98a3c,0x7a4a1e],fx:{c:0xffb347}}),
  T_('bean','豆丁小隊',2,'🫘',{count:4,hp:35,dmg:28,atk:1.0,range:1,speed:4,size:.8,r:.36,role:'地面群攻',desc:'四名豆丁一擁而上，圍毆單體強者。',shape:'kid',hat:'leaf',wp:'sword',col:[0x58c94a,0x2f8f3a],fx:{c:0x7be36a}}),
  T_('sling','彈弓手',2,'🎯',{hp:170,dmg:62,atk:1.1,range:5,speed:1.7,targets:'both',role:'遠程',desc:'便宜的對空對地遠程火力。',shape:'kid',hat:'cap',wp:'sling',col:[0xff8a3d,0xffd23f],fx:{c:0xffd23f}}),
@@ -343,7 +343,9 @@ const CARDS=[
  T_('kite','浮空爐',6,'🎈',{fly:true,hp:1980,dmg:330,atk:2.4,range:1,speed:1.2,pref:'building',size:1.25,r:.7,role:'空中攻城',desc:'空中攻城器，只攻擊建築與塔。',shape:'kite',col:[0xff7a59,0xffe08a],fx:{c:0xffa27a}}),
  T_('treant','遠古樹靈',7,'🌳',{hp:4600,dmg:185,atk:1.8,range:1,speed:.85,pref:'building',size:1.9,r:.95,role:'超級肉坦',sp:'seed',desc:'只攻擊建築與塔。特殊：倒下時生出 3 名橡果兵。',shape:'treant',col:[0x8a5a2b,0x3fbf5a],fx:{c:0x6fdc7e}}),
  T_('drake','三頭晶龍',9,'🐲',{fly:true,hp:3100,dmg:155,atk:1.2,range:3.5,speed:1.1,targets:'both',splash:2,size:1.7,r:.9,role:'空中王牌',sp:'siege',desc:'最昂貴的空中霸主，2 格濺射對空對地。特殊：對建築/塔額外造成 20% 傷害。',shape:'drake',col:[0x9b4dff,0x49e6c1],fx:{c:0xc08bff}}),
- // ---- 建築 8 ----
+ T_('sup_bee','至尊蜂后',11,'🐝',{fly:true,hp:2888,dmg:50,atk:0.3,range:1,sight:999,speed:5,targets:'both',pref:'units',splash:2,size:1.7,r:.9,role:'至尊兵種',supreme:true,requires:['hive'],sp:'sup_bee',desc:'至尊卡（每副牌限 1 張）。攜帶條件：攜帶「嗡嗡蜂巢（噏噏蜂巢）」。只攻擊地面+空中單位，不攻擊建築/塔。特殊：自身每擊敗 5 個敵方單位，立即在原地召喚 10 隻飛蜂，並在己方半場生成 1 座免費嗡嗡蜂巢。',shape:'queen',col:[0xffd23f,0x3b2f2f],fx:{c:0xffe066}}),
+ T_('sup_meteor','至尊隕星使',11,'🌟',{fly:true,hp:888,dmg:100,atk:1.2,range:7,speed:1.6,targets:'both',size:1.5,r:.8,role:'至尊兵種',supreme:true,requires:['meteor'],sp:'sup_meteor',desc:'至尊卡（每副牌限 1 張）。攜帶條件：攜帶「隕星墜落」。特殊：登場與倒下時立即擊毀對方全部建築，並對對方 3 座塔各造成 100 點傷害（100%）。每攻擊 10 次，下一次攻擊附帶全部 5 費以下法術。',shape:'starmage',col:[0xff5a6a,0xffc93c],fx:{c:0xff5a6a}}),
+ // ---- 建築 9（含 1 至尊） ----
  B_('wall','刺藤牆',2,'🌵',{hp:750,life:30,thorns:25,desc:'不會攻擊。特殊：近戰攻擊它的單位每次受到 25 反傷。',shape:'wall',col:[0x4fbf5a,0xffe066]}),
  B_('turret','彈珠砲台',3,'🔫',{hp:660,life:30,dmg:70,atk:.8,range:5.5,desc:'便宜的對地防禦砲台。',shape:'turret',col:[0x4f8dff,0xffc93c]}),
  B_('ballista','星光弩塔',4,'✴️',{hp:710,life:35,dmg:112,atk:1.1,range:6.5,targets:'both',desc:'對空對地的長程防禦。',shape:'ballista',col:[0xffc93c,0x9b4dff]}),
@@ -352,7 +354,8 @@ const CARDS=[
  B_('pylon','電弧塔',5,'⚡',{hp:920,life:35,dmg:62,atk:1.3,range:5,targets:'both',splash:2,desc:'電弧濺射 2 格，對空對地清理雜兵。',shape:'pylon',col:[0x49d6e8,0xffe066]}),
  B_('hive','嗡嗡蜂巢',6,'🍯',{hp:820,life:45,spawn:{id:'buzz',n:2,every:5},desc:'特殊：每 5 秒產出 2 隻飛蜂。',shape:'hive',col:[0xffb52e,0x7a4a1e]}),
  B_('mortar','熔岩臼砲',7,'🌋',{hp:1000,life:40,dmg:321,atk:3.5,range:20,minRange:3,splash:2,lob:true,desc:'超長射程 20（最小射程 3），濺射 2.0 格，貼河岸放置可越河轟擊翼塔。',shape:'mortar',col:[0xff5a3c,0x5a4a6a]}),
- // ---- 法術 8（皆延遲落地；對塔傷害 26）----
+ B_('sup_judge','至尊審判塔',11,'⚖️',{hp:2096,life:60,fly:true,dmg:20,dmgMax:54,atk:0.7,range:4,targets:'both',splash:0,role:'至尊建築',supreme:true,requires:['drake'],sp:'sup_judge',desc:'至尊卡（每副牌限 1 張）。攜帶條件：攜帶「三頭晶龍」。空中建築。特殊：持續攻擊相同目標 5 秒，該目標立即死亡；觸發時 3 格濺射範圍內敵人一同死亡，並向前瞬移 5 格，召喚 1~4 名彈弓手。',shape:'judge',col:[0x9b4dff,0xffc93c],fx:{c:0xc08bff}}),
+ // ---- 法術 9（含 1 至尊；皆延遲落地；對塔傷害 26）----
  P_('zap','電火花',2,'⚡',{rad:2.2,dmg:90,delay:.6,stun:.5,desc:'小範圍傷害並暈眩 0.5 秒。',fx:{c:0xffe066}}),
  P_('rally','狂熱鼓',2,'🥁',{rad:7,delay:.6,haste:5,desc:'範圍內我方單位移動與攻速 +35%，持續 5 秒。',fx:{c:0xff8a3d}}),
  P_('frostring','冰霜環',3,'🧊',{rad:3,dmg:40,delay:.6,slow:.5,slowT:4,desc:'範圍傷害並緩速 50%，持續 4 秒。',fx:{c:0x8ff0ff}}),
@@ -360,7 +363,8 @@ const CARDS=[
  P_('bloom','治癒泉',3,'💚',{rad:3,delay:.6,heal:60,dur:4,desc:'每 0.5 秒治療範圍內我方單位 60，持續 4 秒（不治療塔與建築）。',fx:{c:0x6fdc7e}}),
  P_('blaze','火球隕',4,'☄️',{rad:2.3,dmg:320,delay:.6,knock:1,desc:'高傷害中範圍，附帶擊退 1 格。',fx:{c:0xff7a3c}}),
  P_('mire','毒霧沼',4,'☠️',{rad:3.2,dot:45,dur:6,delay:.6,slow:.2,slowT:.6,desc:'每 0.5 秒 45 傷害持續 6 秒，範圍內緩速 20%。',fx:{c:0xb86bff}}),
- P_('meteor','隕星墜落',7,'🌠',{rad:11.1,dmg:1234,delay:.6,secondDelay:4,secondRad:5,desc:'降維打擊，4 秒後在原地再次落下，再次範圍 5，傷害相同。',fx:{c:0xff5a6a}})
+ P_('meteor','隕星墜落',7,'🌠',{rad:11.1,dmg:1234,delay:.6,secondDelay:4,secondRad:5,desc:'降維打擊，4 秒後在原地再次落下，再次範圍 5，傷害相同。',fx:{c:0xff5a6a}}),
+ P_('sup_legion','至尊遠程軍團',11,'🎖️',{rad:4.9,delay:.6,shape:'legion',col:[0xffc93c,0xff5a6a],size:1,r:.9,role:'至尊法術',supreme:true,requires:['twins','frost'],summonIds:['sling','twins','mole','spark','frost'],desc:'至尊卡（每副牌限 1 張）。攜帶條件：同時攜帶「雙弓姊妹」與「冰晶術士」。特殊：依序召喚全部地面遠程（彈弓手、雙弓姊妹×1、炸彈鼴、火花法師、冰晶術士×1），每種間隔 0.5 秒，約 2.5 秒完成召喚。可放在全場，召喚單位自動索敵/攻塔。',fx:{c:0xffc93c}})
 ];
 const CARD={};CARDS.forEach(c=>CARD[c.id]=c);
 const TYPE_ZH={troop:'兵種',building:'建築',spell:'法術'};
@@ -686,6 +690,27 @@ function buildModel(c,team){
       add(G.sph,INK,[x-.1,y+.05,z+.26],[.05,.05,.05]);add(G.sph,INK,[x+.1,y+.05,z+.26],[.05,.05,.05]);}
     ud.wings=[add(G.cone,B,[-.95,.95,-.1],[.6,.9,.06],[0,0,1.2]),add(G.cone,B,[.95,.95,-.1],[.6,.9,.06],[0,0,-1.2])];
     add(G.cone,A,[0,.7,-1.15],[.2,.8,.2],[-H,0,0]);add(G.tor,tc,[0,.75,-.55],[.46,.46,.8]);h=2.1;break;
+   case'queen':{
+    // 至尊蜂后：巨大蜂后本體 + 王冠 + 權杖 + 四翼，不是小飛蜂放大
+    add(G.sph,A,[0,.62,0],[.78,.62,.92]);
+    add(G.tor,B,[0,.62,-.1],[.72,.72,.6],[H,0,0]);add(G.tor,B,[0,.62,.35],[.68,.68,.6],[H,0,0]);
+    add(G.sph,A,[0,.95,.35],[.55,.5,.55]);add(G.sph,B,[0,.95,.55],[.42,.36,.3]);eyes(1.02,.78,.2,.07);
+    add(G.cyl,B,[0,1.32,.35],[.05,.3,.05]);add(G.cyl,B,[-.12,1.32,.35],[.03,.22,.03]);add(G.cyl,B,[.12,1.32,.35],[.03,.22,.03]);
+    add(G.cyl,0xffe066,[0,1.62,.35],[.34,.06,.34]);add(G.cone,0xffe066,[-.24,1.86,.35],[.07,.28,.07]);add(G.cone,0xffe066,[0,1.92,.35],[.08,.32,.08]);add(G.cone,0xffe066,[.24,1.86,.35],[.07,.28,.07]);add(G.sph,0xff5a6a,[0,1.66,.35],[.09,.09,.09]);
+    add(G.cone,B,[0,.55,-.95],[.12,.5,.12],[-H,0,0]);
+    add(G.cyl,WOOD,[.85,.55,.25],[.05,.9,.05],[0,0,.5]);ud.spin=add(G.ico,c.fx.c,[1.0,.95,.25],[.16,.16,.16]);
+    ud.wings=[add(G.sph,0xffffff,[-.85,1.15,-.15],[.55,.05,.32]),add(G.sph,0xffffff,[.85,1.15,-.15],[.55,.05,.32]),add(G.sph,0xffffff,[-.7,.95,-.35],[.4,.04,.24]),add(G.sph,0xffffff,[.7,.95,-.35],[.4,.04,.24])];
+    add(G.cyl,tc,[0,.28,0],[.5,.5,.6],[H,0,0]);h=2.4;break;}
+   case'starmage':{
+    // 至尊隕星使：浮空星法師 + 軌道環 + 隕星寶珠，不是三頭龍換色
+    add(G.cone,A,[0,.75,0],[.72,1.5,.72]);add(G.cone,B,[0,.55,0],[.78,.5,.78]);
+    add(G.tor,tc,[0,1.0,0],[.5,.5,.6],[H,0,0]);add(G.sph,SKIN,[0,1.65,0],[.42,.4,.4]);eyes(1.7,.35,.15,.06);
+    add(G.cyl,0xffe066,[0,1.98,0],[.3,.06,.3]);add(G.cone,0xffe066,[0,2.22,0],[.07,.3,.07]);add(G.sph,0xff5a6a,[0,2.02,.28],[.08,.08,.08]);
+    add(G.cyl,WOOD,[.6,.95,.2],[.05,1.5,.05]);add(G.oct,0xffe066,[.6,1.85,.2],[.2,.2,.2]);
+    add(G.tor,0xffc93c,[0,1.85,0],[.85,.85,.5],[1.1,0,0]);
+    ud.spin=add(G.ico,c.fx.c,[.75,1.95,.45],[.22,.22,.22]);
+    ud.wings=[add(G.cone,B,[-.85,1.5,-.1],[.5,.9,.08],[0,0,1.1]),add(G.cone,B,[.85,1.5,-.1],[.5,.9,.08],[0,0,-1.1])];
+    add(G.sph,0xffffff,[0,.25,.55],[.18,.14,.18]);h=2.8;break;}
    // ---- 建築 ----
    case'wall':flag();for(let i=-1;i<=1;i++){add(G.box,A,[i*.6,.5,0],[.56,.9,.5]);add(G.cone,B,[i*.6,1.12,0],[.14,.35,.14]);add(G.cone,B,[i*.6,.6,.34],[.1,.3,.1],[H,0,0]);add(G.cone,B,[i*.6,.6,-.34],[.1,.3,.1],[-H,0,0]);}h=1.8;break;
    case'turret':{flag();add(G.cyl,STONE,[0,.4,0],[.65,.6,.65]);const t=new THREE.Group();t.position.y=.9;b.add(t);
@@ -700,6 +725,23 @@ function buildModel(c,team){
     ud.spin=add(G.ico,B,[0,1.95,0],[.3,.3,.3]);h=2.6;break;
    case'hive':flag();add(G.sph,A,[0,.45,0],[.7,.4,.7]);add(G.sph,0xffd23f,[0,.95,0],[.6,.36,.6]);add(G.sph,A,[0,1.4,0],[.42,.3,.42]);add(G.sph,B,[0,.5,.62],[.18,.18,.1]);h=2.1;break;
    case'mortar':flag();add(G.cyl,B,[0,.3,0],[.8,.5,.8]);add(G.cyl,A,[0,.9,.15],[.42,1.0,.42],[.6,0,0]);add(G.tor,0xffc93c,[0,1.3,.43],[.42,.42,.8],[.6+H,0,0]);h=2.1;break;
+   case'judge':{flag();
+    // 至尊審判塔：雙柱 + 天秤 + 審判之眼 + 金冠，不是電弧塔換色；上半部是 aim 群，會隨目標轉向
+    add(G.cyl,STONE,[0,.35,0],[.85,.5,.85]);add(G.box,A,[0,.7,0],[1.5,.25,1.2]);
+    add(G.cyl,METAL,[-.55,1.15,0],[.1,1.1,.1]);add(G.cyl,METAL,[.55,1.15,0],[.1,1.1,.1]);
+    const t=new THREE.Group();t.position.y=1.65;b.add(t);
+    t.add(mk(G.box,A,[0,.25,0],[1.5,.16,1.0]),mk(G.cyl,METAL,[0,0,0],[.09,1.1,.09]));
+    t.add(mk(G.cyl,0xffe066,[-.55,-.25,0],[.03,.5,.03]),mk(G.cyl,0xffe066,[.55,-.25,0],[.03,.5,.03]));
+    t.add(mk(G.cyl,0xffe066,[-.55,-.5,0],[.22,.05,.22]),mk(G.cyl,0xffe066,[.55,-.5,0],[.22,.05,.22]));
+    t.add(mk(G.sph,0xffe066,[0,.05,.55],[.34,.34,.22]),mk(G.sph,INK,[0,.05,.72],[.14,.14,.06]));
+    t.add(mk(G.cone,0xffe066,[0,.85,0],[.12,.4,.12]),mk(G.oct,0xff5a6a,[0,1.1,0],[.16,.16,.16]));
+    ud.aim=t;h=3.0;break;}
+   case'legion':{
+    // 至尊遠程軍團：軍團徽章，只用於卡面縮圖，法術本身不生成場上實體
+    add(G.cyl,0xffe066,[0,.25,0],[.5,.12,.5]);add(G.box,tc,[0,.55,0],[1.1,.55,.16]);
+    add(G.cone,A,[-.6,1.05,.1],[.12,.5,.12]);add(G.cone,A,[-.3,1.2,.1],[.12,.55,.12]);add(G.cone,A,[0,1.25,.1],[.12,.6,.12]);add(G.cone,A,[.3,1.2,.1],[.12,.55,.12]);add(G.cone,A,[.6,1.05,.1],[.12,.5,.12]);
+    add(G.tor,0xffe066,[0,.85,.1],[.75,.75,.5]);ud.spin=add(G.oct,B,[0,.85,.35],[.2,.2,.2]);
+    add(G.sph,0xffffff,[0,.55,.2],[.14,.14,.06]);h=2.2;break;}
   }
   const s=(c.type==='troop'?.82:1)*c.size;b.scale.setScalar(s);ud.s=s;ud.h=h*s;
   const d=new THREE.Mesh(G.circ,bmat(tc,.5));d.scale.setScalar(c.r*1.2+.12);d.position.y=.035;root.add(d);ud.disc=d;
@@ -735,7 +777,7 @@ function makeThumbs(){
     const cam=new THREE.PerspectiveCamera(30,1,.1,100),box=new THREE.Box3(),c=new THREE.Vector3(),sz=new THREE.Vector3();
     const se=renderer.shadowMap.enabled;renderer.shadowMap.enabled=false;
     renderer.setPixelRatio(1);renderer.setSize(128,128,false);
-    for(const card of CARDS){if(card.type==='spell')continue;
+    for(const card of CARDS){if(card.type==='spell'&&!card.shape)continue;
       const m=buildModel(card,0);m.userData.disc.visible=false;m.rotation.y=.55;ts.add(m);m.updateMatrixWorld(true);
       box.setFromObject(m);box.getCenter(c);box.getSize(sz);
       const R=Math.max(sz.x,sz.y,sz.z)*.5+.1,d=R/Math.tan(15*DEG)*1.02;
@@ -866,7 +908,8 @@ function startMatch(){
   // 單人：玩家 vs 指定難度 AI
   const sk=S.mode==='easy'?'easy':'hard';
   const rng=Math.random;
-  M.ctrls=[newTeam(S.deck,S.runes.slice(),0,false,undefined,rng),newTeam(aiDeck(rng),aiRunes(rng),1,true,sk,rng)];
+  const aiD=aiDeck(rng);
+  M.ctrls=[newTeam(S.deck,S.runes.slice(),0,false,undefined,rng),newTeam(aiD,aiRunesForDeck(aiD,rng),1,true,sk,rng)];
   M.local=0;M.teams=M.ctrls; // 相容舊引用
   setupField();M.time=CONFIG.MATCH.TIME;M.phase='play';M.result=null;M.fastShown=false;M.running=true;M.net=false;
 }
@@ -891,13 +934,14 @@ function startNetMatch(v){
   }else{
     // 3v3：兩位玩家 + 1 AI 隊友 vs 3 頂級 AI；塔仍兩邊各 3
     const a=ps[ids[0]],b=ps[ids[1]];
+    const aiD0=aiDeck(rng),aiD1=aiDeck(rng),aiD2=aiDeck(rng),aiD3=aiDeck(rng);
     M.ctrls=[
       newTeam(a.deck||S.deck,a.runes||S.runes,0,false,undefined,rng),
       newTeam(b.deck||S.deck,b.runes||S.runes,0,false,undefined,rng),
-      newTeam(aiDeck(rng),aiRunes(rng),0,true,'hard',rng),
-      newTeam(aiDeck(rng),aiRunes(rng),1,true,'top',rng),
-      newTeam(aiDeck(rng),aiRunes(rng),1,true,'top',rng),
-      newTeam(aiDeck(rng),aiRunes(rng),1,true,'top',rng)
+      newTeam(aiD0,aiRunesForDeck(aiD0,rng),0,true,'hard',rng),
+      newTeam(aiD1,aiRunesForDeck(aiD1,rng),1,true,'top',rng),
+      newTeam(aiD2,aiRunesForDeck(aiD2,rng),1,true,'top',rng),
+      newTeam(aiD3,aiRunesForDeck(aiD3,rng),1,true,'top',rng)
     ];
     M.local=mySlot;M.teams=[M.ctrls[0],M.ctrls[3]];M.net=true;
   }
@@ -910,8 +954,76 @@ function spawnUnit(team,c,x,z){
   if(T){s=Object.assign({},c,{range:c.range+1});shield=1;}
   return addEnt({kind:'unit',team,s,x,z,r:c.r,hp:c.hp,maxHp:c.hp,fly:c.fly,mesh:m,bar:makeBar(c.r>.6?1.5:1.0,team),rot,first:true,moveT:0,cd:.5,pop:1,shield});
 }
+/* ---------- 至尊卡專用觸發（僅新卡使用，舊卡不走這些分支） ---------- */
+function deckSupremeErrors(deck){
+  const sups=(deck||[]).filter(id=>CARD[id]&&CARD[id].supreme);
+  if(sups.length>1)return['至尊卡每副牌限 1 張（目前 '+sups.length+' 張）'];
+  if(sups.length===1){
+    const c=CARD[sups[0]],miss=(c.requires||[]).filter(r=>deck.indexOf(r)<0);
+    if(miss.length)return['「'+c.name+'」攜帶條件未滿足：需同時攜帶 '+miss.map(id=>'「'+CARD[id].name+'」').join('、')];
+  }
+  return[];
+}
+function supMeteorBlast(team){
+  if(!M.running)return;
+  const foe=1-team;
+  for(const o of M.ents.slice()){if(o.dead||o.team!==foe||o.kind!=='building')continue;hurt(o,999999,team);}
+  const tw=M.towers[foe];if(tw)for(const k of['king','left','right']){const t=tw[k];if(t&&!t.dead){hurt(t,100,team);FX.burst(t.x,1,t.z,0xff5a6a,12,5,.2,2);}}
+}
+function supBeeTrigger(src){
+  if(!src||src.dead||!M.running)return;
+  for(let i=0;i<10;i++){
+    if(countUnits(src.team)>=CONFIG.MATCH.MAX_UNITS)break;
+    const a=i/10*6.283,rr=.7;
+    spawnUnit(src.team,CARD.buzz,src.x+Math.cos(a)*rr,src.z+Math.sin(a)*rr);
+  }
+  FX.ring(src.x,src.z,0xffe066,.3,3,.4);FX.burst(src.x,1,src.z,0xffe066,12,4,.2,2);
+  const A=CONFIG.ARENA,hx=clamp(src.x,-A.HW+1.5,A.HW-1.5),hz=side(src.team)*(A.RIVER+3.2);
+  const spots=[[hx,hz],[hx-2,hz],[hx+2,hz],[hx,hz+side(src.team)*2],[hx,hz-side(src.team)*2],[hx-3.5,hz],[hx+3.5,hz]];
+  for(const sp of spots){
+    let ok=true;
+    for(const e of M.ents){if(e.dead||e.kind==='unit')continue;if(Math.hypot(e.x-sp[0],e.z-sp[1])<e.r+CARD.hive.r){ok=false;break;}}
+    if(ok)for(const p of M.pend){if(p.c.type==='building'&&Math.hypot(p.x-sp[0],p.z-sp[1])<p.c.r+CARD.hive.r){ok=false;break;}}
+    if(!ok)continue;
+    spawnBuilding(src.team,CARD.hive,sp[0],sp[1]);
+    FX.ring(sp[0],sp[1],0xffb52e,.3,2,.4);
+    break;
+  }
+}
+function supAllSpells(src,x,z){
+  if(!src||src.dead||!M.running)return;
+  const list=CARDS.filter(c=>c.type==='spell'&&!c.supreme&&c.cost<=5);
+  for(const c of list)land({c,team:src.team,x,z,t:0,T:0,tel:null,drop:null});
+  FX.ring(x,z,0xffe066,.3,5.5,.5);FX.burst(x,1,z,0xffe066,16,6,.2,3);
+}
+function supJudgeTrigger(e,t){
+  if(!e||e.dead||!t||t.dead||!M.running)return;
+  const tx=t.x,tz=t.z;
+  hurt(t,999999,e.team);
+  for(const o of M.ents.slice()){
+    if(o.dead||o.team===e.team||o===t)continue;
+    if(Math.hypot(o.x-tx,o.z-tz)-o.r<=3)hurt(o,999999,e.team); // 濺射範圍內一同死亡
+  }
+  FX.ring(tx,tz,0xc08bff,.3,3,.5);FX.burst(tx,1,tz,0xc08bff,18,6,.25,2);V.shake=Math.max(V.shake,.3);
+  const A=CONFIG.ARENA,nz=clamp(e.z-side(e.team)*5,-A.HL+1,A.HL-1);
+  const spots=[[e.x,nz],[e.x-1.5,nz],[e.x+1.5,nz],[e.x,nz-side(e.team)*1.5],[e.x,nz+side(e.team)*1.5]];
+  for(const sp of spots){
+    let ok=true;
+    for(const o of M.ents){if(o===e||o.dead||o.kind==='unit')continue;if(Math.hypot(o.x-sp[0],o.z-sp[1])<o.r+e.r){ok=false;break;}}
+    if(!ok)continue;
+    e.x=sp[0];e.z=sp[1];e.pz=sp[1];if(e.mesh)e.mesh.position.set(sp[0],0,sp[1]);FX.ring(sp[0],sp[1],0xc08bff,.3,2,.4);
+    break;
+  }
+  const n=1+Math.floor(Math.random()*4);
+  for(let i=0;i<n;i++){
+    if(countUnits(e.team)>=CONFIG.MATCH.MAX_UNITS)break;
+    const a=i/n*6.283+.5,rr=1;
+    spawnUnit(e.team,CARD.sling,e.x+Math.cos(a)*rr,e.z+Math.sin(a)*rr);
+  }
+  e.sameTgt=null;e.sameT=0;
+}
 function spawnBuilding(team,c,x,z){
-  return addEnt({kind:'building',team,s:c,x,z,r:c.r,hp:c.hp,maxHp:c.hp,fly:false,mesh:buildModel(c,team),bar:makeBar(1.5,team),spT:c.spawn?c.spawn.every:0,wellT:c.well||0,spawnN:0,cd:.6,rot:0,pop:1});
+  return addEnt({kind:'building',team,s:c,x,z,r:c.r,hp:c.hp,maxHp:c.hp,fly:!!c.fly,mesh:buildModel(c,team),bar:makeBar(1.5,team),spT:c.spawn?c.spawn.every:0,wellT:c.well||0,spawnN:0,cd:.6,rot:0,pop:1});
 }
 function countUnits(t){let n=0;for(const e of M.ents)if(e.team===t&&e.kind==='unit'&&!e.dead)n++;return n;}
 
@@ -955,24 +1067,26 @@ function deployCtrl(ci,c,x,z){ // 回傳 '' 表示成功，否則為失敗原因
 }
 function materialize(p){
   const c=p.c;
+  let spawned=false;
   if(c.type==='troop'){for(let i=0;i<c.count;i++){const a=i/c.count*6.283+.5,rr=c.count>1?.55:0;
-    if(countUnits(p.team)<CONFIG.MATCH.MAX_UNITS)spawnUnit(p.team,c,p.x+Math.cos(a)*rr,p.z+Math.sin(a)*rr);}}
-  else spawnBuilding(p.team,c,p.x,p.z);
+    if(countUnits(p.team)<CONFIG.MATCH.MAX_UNITS){spawnUnit(p.team,c,p.x+Math.cos(a)*rr,p.z+Math.sin(a)*rr);spawned=true;}}}
+  else{spawnBuilding(p.team,c,p.x,p.z);spawned=true;}
+  if(spawned&&c.sp==='sup_meteor')supMeteorBlast(p.team);
   FX.ring(p.x,p.z,c.fx.c,.3,c.r*2+1.2,.4);FX.burst(p.x,.4,p.z,c.fx.c,12,4,.18,3);FX.burst(p.x,.3,p.z,teamCol(p.team),6,3,.14,2);
 }
 
 /* ---------- 尋敵 / 路徑（地面單位必須過橋）---------- */
 function edge(a,o){return Math.hypot(a.x-o.x,a.z-o.z)-o.r;}
-function valid(a,o){if(o.fly&&a.s.targets!=='both')return false;if(a.s.pref==='building'&&o.kind==='unit')return false;return true;}
+function valid(a,o){if(o.fly&&a.s.targets!=='both')return false;if(a.s.pref==='building'&&o.kind==='unit')return false;if(a.s.pref==='units'&&o.kind!=='unit')return false;return true;}
 function findTarget(e){
   const s=e.s,cur=e.tgt,minR=s.minRange||0;
   if(cur&&!cur.dead){const d=edge(e,cur);if(d<=s.range+.4&&d>=minR-.4)return cur;}
-  const isU=e.kind==='unit',sight=isU?Math.max(5.5,s.range+1.5):s.range;
+  const isU=e.kind==='unit',sight=s.sight!=null?s.sight:(isU?Math.max(5.5,s.range+1.5):s.range);
   let best=null,bd=1e9,tw=null,td=1e9;
   for(const o of M.ents){if(o.team===e.team||o.dead||!valid(e,o))continue;const d=edge(e,o);
     if(d<=sight&&d>=minR&&d<bd){bd=d;best=o;}
     if(isU&&o.kind==='tower'&&d<td){td=d;tw=o;}}
-  return best||tw;
+  return best||(s.pref==='units'?null:tw);
 }
 function steer(e,tx,tz){
   if(e.fly)return[tx,tz];
@@ -997,7 +1111,7 @@ function separate(){
         const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz),m=(a.r+b.r)*.9;
         if(d<m){const nx=d>1e-3?dx/d:Math.cos(a.id),nz=d>1e-3?dz/d:Math.sin(a.id),o=m-d,wa=b.r/(a.r+b.r);
           a.x-=nx*o*wa;a.z-=nz*o*wa;b.x+=nx*o*(1-wa);b.z+=nz*o*(1-wa);}
-      }else if(!a.fly){const dx=a.x-b.x,dz=a.z-b.z,d=Math.hypot(dx,dz),m=a.r+b.r*.92;
+      }else if(!a.fly&&!b.fly){const dx=a.x-b.x,dz=a.z-b.z,d=Math.hypot(dx,dz),m=a.r+b.r*.92;
         if(d<m){const nx=d>1e-3?dx/d:1,nz=d>1e-3?dz/d:0;a.x=b.x+nx*m;a.z=b.z+nz*m;}}
     }
     constrain(a);
@@ -1007,6 +1121,8 @@ function separate(){
 /* ---------- 攻擊 / 傷害 ---------- */
 function attack(e,t){
   const s=e.s;let dmg=s.dmg;
+  if(s.dmgMax)dmg=Math.round(s.dmg+Math.random()*(s.dmgMax-s.dmg));
+  if(s.sp==='sup_meteor'){e.atkN=(e.atkN||0)+1;if(e.atkN%11===0)e.empowerPending=true;}
   if(s.sp==='first'&&e.first){dmg*=2;e.first=false;FX.ring(t.x,t.z,s.fx.c,.2,1.5,.3);}
   if(s.sp==='charge'&&e.moveT>=2){dmg*=3;FX.ring(t.x,t.z,0xffffff,.2,1.7,.3);V.shake=Math.max(V.shake,.15);}
   e.moveT=0;e.atkA=1;
@@ -1035,14 +1151,19 @@ function updProj(p,dt){
 function hit(src,t,dmg,x,z,y){
   const s=src.s,c=fxCol(src),fy=y!=null?y:(t?tgtY(t):.4);
   const admg=o=>s.sp==='siege'&&(o.kind==='tower'||o.kind==='building')?Math.round(dmg*1.2):dmg;
+  let kills=0;
   if(s.splash>0){
-    for(const o of M.ents){if(o.dead||o.team===src.team)continue;if(o.fly&&s.targets!=='both')continue;
-      if(Math.hypot(o.x-x,o.z-z)-o.r<=s.splash){hurt(o,admg(o),src.team);if(s.slow&&o.kind==='unit'&&!o.dead){o.slowT=s.slowT;o.slowF=s.slow;}}}
+    const tgts=[];
+    for(const o of M.ents){if(o.dead||o.team===src.team)continue;if(o.fly&&s.targets!=='both')continue;if(s.pref==='units'&&o.kind!=='unit')continue;
+      if(Math.hypot(o.x-x,o.z-z)-o.r<=s.splash)tgts.push(o);}
+    for(const o of tgts){const wasAlive=!o.dead;hurt(o,admg(o),src.team);if(wasAlive&&o.dead&&o.kind==='unit')kills++;if(s.slow&&o.kind==='unit'&&!o.dead){o.slowT=s.slowT;o.slowF=s.slow;}}
     FX.ring(x,z,c,.3,s.splash,.32);FX.burst(x,fy,z,c,8,4.5,.16,1);
   }else if(t&&!t.dead){
-    hurt(t,admg(t),src.team);if(s.slow&&t.kind==='unit'&&!t.dead){t.slowT=s.slowT;t.slowF=s.slow;}
+    const wasAlive=!t.dead;hurt(t,admg(t),src.team);if(wasAlive&&t.dead&&t.kind==='unit')kills++;if(s.slow&&t.kind==='unit'&&!t.dead){t.slowT=s.slowT;t.slowF=s.slow;}
     FX.burst(x,fy,z,c,4,3,.13,1);
   }
+  if(s.sp==='sup_bee'&&kills>0){src.killN=(src.killN||0)+kills;while(src.killN>=5){src.killN-=5;supBeeTrigger(src);if(src.dead)break;}}
+  if(s.sp==='sup_meteor'&&src.empowerPending){src.empowerPending=false;supAllSpells(src,x,z);}
   sfx('hit');
 }
 function hurt(t,amt,srcTeam){
@@ -1067,6 +1188,7 @@ function kill(e,srcTeam){
     FX.burst(e.x,e.fly?CONFIG.MATCH.FLY_H:.5,e.z,c,e.kind==='building'?18:10,5,.2,1.5);FX.ring(e.x,e.z,c,.2,e.r*2.4,.3);
     if(e.kind==='building')sfx('boom');
     if(e.s.sp==='seed'&&M.running)for(const dx of[-.7,0,.7])if(countUnits(e.team)<CONFIG.MATCH.MAX_UNITS)spawnUnit(e.team,CARD.acorn,e.x+dx,e.z);
+    if(e.s.sp==='sup_meteor'&&M.running)supMeteorBlast(e.team);
   }
 }
 
@@ -1099,7 +1221,11 @@ function updStatic(e,dt){
   e.cd-=dt;e.retgt-=dt;
   if(e.retgt<=0||!e.tgt||e.tgt.dead){e.tgt=findTarget(e);e.retgt=.25;}
   const t=e.tgt;if(!t)return;
-  const d=edge(e,t);if(d>s.range+.4){e.tgt=null;return;}
+  const d=edge(e,t);if(d>s.range+.4){e.tgt=null;e.sameTgt=null;e.sameT=0;return;}
+  if(s.sp==='sup_judge'){
+    if(e.sameTgt===t)e.sameT=(e.sameT||0)+dt;else{e.sameTgt=t;e.sameT=0;}
+    if(e.sameT>=5){supJudgeTrigger(e,t);e.tgt=null;return;}
+  }
   e.rot=Math.atan2(t.x-e.x,t.z-e.z);
   if(e.cd<=0&&d<=s.range){attack(e,t);e.cd=s.atk;}
 }
@@ -1118,6 +1244,17 @@ function land(sp){
   }
   if(c.dur)M.areas.push({c,team:sp.team,x:sp.x,z:sp.z,t:c.dur,tick:0,tel:FX.telegraph(sp.x,sp.z,c.rad,col)});
   if(c.secondRad!=null&&!sp.second)M.spells.push({c,team:sp.team,x:sp.x,z:sp.z,t:c.secondDelay,T:c.secondDelay,rad:c.secondRad,second:true,tel:FX.telegraph(sp.x,sp.z,c.secondRad,col),drop:FX.getProj(col,.3+c.secondRad*.14)});
+  if(c.summonIds&&M.running){
+    const A=CONFIG.ARENA;
+    c.summonIds.forEach((id,idx)=>{
+      const base=CARD[id];if(!base)return;
+      const cc=Object.assign({},base,{count:1});
+      const a=idx/c.summonIds.length*6.283+.5,rr=1.2;
+      const x=clamp(sp.x+Math.cos(a)*rr,-A.HW+.5,A.HW-.5),z=clamp(sp.z+Math.sin(a)*rr,-A.HL+.5,A.HL-.5);
+      M.pend.push({c:cc,team:sp.team,x,z,t:.5*(idx+1)});
+    });
+    FX.ring(sp.x,sp.z,col,.3,c.rad,.6);
+  }
 }
 function areaTick(a){
   const c=a.c,towerDmg=CONFIG.MATCH.SPELL_TOWER_DMG;
@@ -1190,6 +1327,7 @@ function syncView(dt){
       b.rotation.x=k*.4;
       if(ud.wings){if(!ud.wb)ud.wb=[ud.wings[0].rotation.z,ud.wings[1].rotation.z];const f=Math.sin(V.t*(e.s.shape==='bug'?42:8)+e.id)*.5;ud.wings[0].rotation.z=ud.wb[0]+f;ud.wings[1].rotation.z=ud.wb[1]-f;}
     }else if(ud.aim&&e.tgt){let dr=e.rot-ud.aim.rotation.y;dr=Math.atan2(Math.sin(dr),Math.cos(dr));ud.aim.rotation.y+=dr*Math.min(1,dt*10);}
+    if(e.kind==='building'&&e.fly)y=FH;
     if(ud.spin){ud.spin.rotation.y+=dt*2.2;if(e.kind==='tower')ud.spin.position.y=(e.isKing?3.6:2.9)+Math.sin(V.t*2+e.id)*.12;}
     b.position.y=y;b.scale.set(sc*(2-sq)*(1+k*.12),sc*sq*(1-k*.08),sc*(2-sq)*(1+k*.12));
     const br=e.bar;if(br){br.bg.visible=br.fill.visible=show;
@@ -1203,18 +1341,32 @@ function syncView(dt){
 const AI={t:0,gap:0,lane:1,laneT:0};
 function aiRunes(rngFn){const R=rngFn||Math.random;const r=RUNES.map(x=>x.id);while(r.length>3)r.splice(Math.floor(R()*r.length),1);return r;}
 function aiDeck(rngFn){
-  const R=rngFn||Math.random;const pick=a=>a[Math.floor(R()*a.length)],pool=CARDS.filter(c=>c.type!=='spell').map(c=>c.id);
-  for(let n=0;n<40;n++){
+  const R=rngFn||Math.random;const pick=a=>a[Math.floor(R()*a.length)],pool=CARDS.filter(c=>c.type!=='spell'&&!c.supreme).map(c=>c.id);
+  const supCombos=[['sup_bee','hive'],['sup_meteor','meteor'],['sup_judge','drake'],['sup_legion','twins','frost']];
+  for(let n=0;n<60;n++){
     const d=new Set();
-    d.add(pick(['fist','warden','rhino','treant','whale']));d.add(pick(['sling','twins','spark','frost']));
-    d.add(pick(['spark','mole','frost','bean']));d.add(pick(['acorn','bean','sling']));
-    d.add(pick(['turret','ballista','pylon','hut']));d.add(pick(['blaze','zap','mire','meteor']));
-    d.add(pick(['frostring','gale','rally','bloom','zap']));
+    // 限 1 張是每副牌各自計算：AI 約 45% 機率也帶 1 張至尊 + 完整攜帶條件，對局裡雙方可以各有 1 張
+    const sup=R()<0.45?pick(supCombos):null;
+    if(sup)for(const id of sup)d.add(id);
+    const tryAdd=list=>{if(d.size<8)d.add(pick(list));};
+    tryAdd(['fist','warden','rhino','treant','whale']);tryAdd(['sling','twins','spark','frost']);
+    tryAdd(['spark','mole','frost','bean']);tryAdd(['acorn','bean','sling']);
+    tryAdd(['turret','ballista','pylon','hut']);tryAdd(['blaze','zap','mire','meteor']);
+    tryAdd(['frostring','gale','rally','bloom','zap']);
     while(d.size<8)d.add(pick(pool));
+    if(d.size!==8)continue;
+    if(deckSupremeErrors(Array.from(d)).length)continue;
     const ids=Array.from(d),avg=ids.reduce((s,id)=>s+CARD[id].cost,0)/8;
-    if(avg<=4.3&&avg>=2.8)return ids;
+    const maxAvg=sup?5.2:4.3;
+    if(avg<=maxAvg&&avg>=2.8)return ids;
   }
   return['acorn','sling','warden','twins','spark','fist','turret','blaze'];
+}
+function aiRunesForDeck(deck,rngFn){
+  const runes=aiRunes(rngFn);
+  // 至尊卡 11 費：AI 若帶至尊，符文必須含擴容（上限 12），否則至尊永遠打不出來、等於廢牌
+  if(deck.some(id=>CARD[id]&&CARD[id].supreme)&&!runes.includes('cap'))runes[Math.floor((rngFn||Math.random)()*runes.length)]='cap';
+  return runes;
 }
 function aiSkillCfg(sk){
   const D=CONFIG.AI;
@@ -1261,6 +1413,10 @@ function aiTickCtrl(ci,T,dt){
       if(best&&bv>=cost*1.25+.5&&play(c,best.x,best.z-(best.mv?c.delay*1.2*side(team):0)))return;
     }else if(c.haste){const g=mine.filter(e=>team===0?e.z<6:e.z>-6);if(g.length>=3&&play(c,g[0].x,g[0].z))return;}
     else if(c.heal){const g=mine.filter(e=>e.hp<e.maxHp*.6&&e.maxHp>=400);if(g.length&&mine.length>=2&&play(c,g[0].x,g[0].z))return;}
+    else if(c.summonIds){
+      if(foes.length){const f=foes[0];if(play(c,f.x,f.z))return;}
+      else if(el>=sk.pushAt&&play(c,ai.lane*5,team===0?2:-2))return;
+    }
   }
   const cards=hand.filter(c=>c.type!=='spell');if(!cards.length)return;
   const thr=foes.filter(e=>team===0?e.z>-2.5:e.z<2.5);
@@ -1426,13 +1582,14 @@ function refreshMenu(){
 function statLine(c){ // 圖鑑與牌組詳情共用同一資料源
   const a=[],tg={ground:'僅地面',both:'地面+空中'},towerDmg=CONFIG.MATCH.SPELL_TOWER_DMG;
   if(c.type==='troop'){
-    a.push('生命 '+c.hp,'傷害 '+c.dmg,'攻速 '+c.atk+' 秒','射程 '+(c.range<=1.6?'近戰 '+c.range:c.range),'移動 '+c.speed,'目標 '+(c.pref==='building'?'僅建築/塔':tg[c.targets]),c.fly?'空中單位':'地面單位');
+    a.push('生命 '+c.hp,'傷害 '+c.dmg,'攻速 '+c.atk+' 秒','射程 '+(c.range<=1.6?'近戰 '+c.range:c.range),'移動 '+c.speed,'目標 '+(c.pref==='building'?'僅建築/塔':c.pref==='units'?'僅地面+空中單位（不攻擊建築/塔）':tg[c.targets]),c.fly?'空中單位':'地面單位');
     if(c.count>1)a.push('數量 ×'+c.count);if(c.splash)a.push('濺射 '+c.splash);
   }else if(c.type==='building'){
-    a.push('生命 '+c.hp,'持續 '+c.life+' 秒','移動 不可','地面建築');
-    if(c.dmg){a.push('傷害 '+c.dmg,'攻速 '+c.atk+' 秒','射程 '+c.range,'目標 '+tg[c.targets]);}else a.push('不攻擊');
+    a.push('生命 '+c.hp,'持續 '+c.life+' 秒','移動 '+(c.sp==='sup_judge'?'觸發時瞬移 5 格':'不可'),c.fly?'空中建築':'地面建築');
+    if(c.dmg){a.push('傷害 '+(c.dmgMax?c.dmg+'~'+c.dmgMax:c.dmg),'攻速 '+c.atk+' 秒','射程 '+c.range,'目標 '+tg[c.targets]);}else a.push('不攻擊');
     if(c.splash)a.push('濺射 '+c.splash);if(c.minRange)a.push('最小射程 '+c.minRange);
   }else{
+    if(c.summonIds){a.push('範圍 '+c.rad,'召喚 5 種地面遠程・每種間隔 0.5 秒','約 2.5 秒完成召喚','目標 全場・召喚單位自動索敵/攻塔');return a;}
     if(c.secondRad)a.push('範圍 '+c.rad,'延遲'+c.secondDelay+'秒後再次落下','目標 地面+空中');else a.push('範圍 '+c.rad,'目標 地面+空中');
     if(c.dmg)a.push('傷害 '+c.dmg,'對塔 '+towerDmg);
     if(c.dot)a.push('每 0.5 秒 '+c.dot,'對塔 '+towerDmg,'持續 '+c.dur+' 秒');
@@ -1449,7 +1606,8 @@ function rulesHTML(){
   +'<h3>戰場</h3><ul><li>直式沙盤：中央河道，左右各一座橋形成兩條推進路線。</li><li>雙方各有 1 座王座晶塔（生命 '+TW.king.hp+'、傷害 '+TW.king.dmg+'、攻速 '+TW.king.atk+' 秒、射程 '+TW.king.range+'）與 2 座翼塔（生命 '+TW.wing.hp+'、傷害 '+TW.wing.dmg+'、攻速 '+TW.wing.atk+' 秒、射程 '+TW.wing.range+'）。</li><li>王座晶塔平時沉睡；受到傷害或己方任一翼塔被毀後才會甦醒攻擊。</li><li>地面單位必須走橋過河；空中單位可直接飛越。</li></ul>'
   +'<h3>星能（出牌費用資源）</h3><ul><li>開局 '+C.START+' 點，上限 '+C.CAP+'（擴容符文觸發後為 '+CONFIG.RUNE.capTo+'）。</li><li>每 '+C.REGEN.toFixed(1)+' 秒回復 1 點；剩餘時間 ≤ '+C.FAST_AT+' 秒（含加時）改為每 '+C.REGEN_FAST.toFixed(1)+' 秒回復 1 點。</li><li>出牌扣除卡牌費用；星能不足無法出牌，卡牌與星能條會震動提示。</li><li>HUD 顯示目前星能、格狀星能條與回復進度環。</li></ul>'
   +'<h3>時間與勝負</h3><ul><li>一局 3:00。</li><li>時間到：先比王座晶塔剩餘生命，再比兩座翼塔生命總和，高者勝。</li><li>兩者完全相同則加時 '+C.OT+' 秒；加時結束再比一次，仍相同判定平局。</li></ul>'
-  +'<h3>牌組與出牌</h3><ul><li>從 32 張卡中選正好 8 張。對局中手牌 4 張並預覽下一張；打出的牌回到牌序末端循環。</li><li>兵種與建築只能部署在己方半場（河岸外 '+C.DEPLOY_MARGIN+' 格到己方底線，不可壓在塔或建築上），部署後 '+C.DEPLOY_DELAY+' 秒才登場。</li><li>法術可放在全場任何位置，皆有落地延遲並顯示範圍圈；法術對塔統一造成 '+C.SPELL_TOWER_DMG+' 傷害。</li><li>建築生命會隨持續時間均勻流失，時間到自動消失。</li><li>每方場上最多 '+C.MAX_UNITS+' 個單位。</li></ul>'
+  +'<h3>牌組與出牌</h3><ul><li>從 36 張卡中選正好 8 張。對局中手牌 4 張並預覽下一張；打出的牌回到牌序末端循環。</li><li>兵種與建築只能部署在己方半場（河岸外 '+C.DEPLOY_MARGIN+' 格到己方底線，不可壓在塔或建築上），部署後 '+C.DEPLOY_DELAY+' 秒才登場。</li><li>法術可放在全場任何位置，皆有落地延遲並顯示範圍圈；法術對塔統一造成 '+C.SPELL_TOWER_DMG+' 傷害。</li><li>建築生命會隨持續時間均勻流失，時間到自動消失。</li><li>每方場上最多 '+C.MAX_UNITS+' 個單位。</li></ul>'
+  +'<h3>至尊卡（4 張）</h3><ul><li>限 1 張是每位玩家各自計算：每副牌最多 1 張至尊卡，對局中雙方可以各自擁有 1 張，不是全場只准一方擁有。AI 與玩家使用相同規則。</li><li>至尊卡費用皆為 11，需擴容符文（星能上限 12）才能打出；法術/建築至尊另可用對應減費符文，但兵種至尊只能靠擴容。</li><li>每張至尊卡另有攜帶條件，未滿足無法出戰：至尊蜂后需攜帶嗡嗡蜂巢；至尊隕星使需攜帶隕星墜落；至尊審判塔需攜帶三頭晶龍；至尊遠程軍團需同時攜帶雙弓姊妹與冰晶術士。</li><li>至尊卡詳見「卡牌圖鑑」各卡特殊說明。</li></ul>'
   +'<h3>索敵與阻擋</h3><ul><li>單位攻擊視野內最近的可攻擊目標，否則沿路線走向最近的敵塔。</li><li>「僅地面」的單位打不到空中單位；「僅建築/塔」的單位無視小兵。</li><li>單位之間會互相阻擋，可用肉坦或建築吸引火力。</li></ul>'
   +'<h3>符文（5 選 3）</h3><ul>'+RUNES.map(r=>'<li>'+r.em+' <b>'+r.name+'</b>：'+r.desc+'</li>').join('')+'</ul><p>可任意組合、效果互疊。AI 同樣隨機攜帶 3 個符文。</p>'
   +'<h3>操作</h3><ul><li>拖曳手牌到場上：綠圈可部署、紅圈不可；拖回手牌區鬆手即取消。</li><li>也可先點選卡牌（金色描邊）再點場上位置部署。</li><li>未選牌時點擊場上單位或塔，可查看名稱與生命值。</li><li>右上「離開」連按兩次即投降。</li></ul>'
@@ -1457,7 +1615,9 @@ function rulesHTML(){
 }
 function deckFoot(){
   $('pInfo').textContent=S.deck.length+'/8';const d=PANEL.last?CARD[PANEL.last]:null;
-  $('pFoot').innerHTML='<div class="detail">'+(d?'<b>'+d.name+'</b>（'+TYPE_ZH[d.type]+(d.role?'・'+d.role:'')+'・'+costWith(d,S.runes)+' 費）<br>'+statLine(d).join('｜')+'<br>'+d.desc:'點選卡牌加入或移出牌組，需正好 8 張才能出戰。點選後此處顯示完整數值。')
+  const supErr=deckSupremeErrors(S.deck);
+  const supNoCap=S.deck.some(id=>CARD[id]&&CARD[id].supreme)&&!S.runes.includes('cap');
+  $('pFoot').innerHTML='<div class="detail">'+(d?'<b>'+d.name+'</b>（'+TYPE_ZH[d.type]+(d.role?'・'+d.role:'')+'・'+costWith(d,S.runes)+' 費）<br>'+statLine(d).join('｜')+'<br>'+d.desc:'點選卡牌加入或移出牌組，需正好 8 張才能出戰。點選後此處顯示完整數值。')+(supErr.length?'<br>⚠️ '+supErr[0]:supNoCap?'<br>⚠️ 至尊卡 11 費，需擴容符文（上限 12）才能打出，否則會卡手':'')
     +'</div><div class="row"><button class="btn" data-act="clear">清空</button><button class="btn" data-act="auto">推薦牌組</button></div>';
 }
 function renderPanel(){
@@ -1484,6 +1644,8 @@ function curtain(fn){const c=$('curtain');c.classList.remove('go');void c.offset
 function startFlow(){
   auInit();
   if(S.deck.length!==8){toast('牌組需要正好 8 張（目前 '+S.deck.length+' 張）');sfx('err');shakeEl($('btnDeck'));return;}
+  const supErr=deckSupremeErrors(S.deck);
+  if(supErr.length){toast(supErr[0]);sfx('err');shakeEl($('btnDeck'));return;}
   if(S.runes.length!==3){toast('請選滿 3 個符文（目前 '+S.runes.length+' 個）');sfx('err');shakeEl($('btnRunes'));return;}
   sfx('click');showScreen('mode');
 }
@@ -1559,7 +1721,8 @@ function bindUI(){
     if(t.dataset.tab){PANEL.tab=t.dataset.tab;sfx('click');renderPanel();$('pBody').scrollTop=0;}
     else if(t.dataset.id){const id=t.dataset.id,i=S.deck.indexOf(id);PANEL.last=id;
       if(i>=0){S.deck.splice(i,1);sfx('click');}
-      else if(S.deck.length<8){S.deck.push(id);sfx('click');}
+      else if(CARD[id]&&CARD[id].supreme&&S.deck.some(d=>CARD[d]&&CARD[d].supreme)){toast('至尊卡每副牌限 1 張');sfx('err');shakeEl(t);}
+      else if(S.deck.length<8){S.deck.push(id);sfx('click');if(CARD[id]&&CARD[id].supreme){const miss=(CARD[id].requires||[]).filter(r=>S.deck.indexOf(r)<0);if(miss.length)toast('「'+CARD[id].name+'」需同時攜帶 '+miss.map(r=>'「'+CARD[r].name+'」').join('、'));}}
       else{toast('牌組已滿 8 張，請先移出一張');sfx('err');shakeEl(t);}
       t.classList.toggle('on',S.deck.indexOf(id)>=0);save();deckFoot();}
     else if(t.dataset.rune){const id=t.dataset.rune,i=S.runes.indexOf(id);
