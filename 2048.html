@@ -1,0 +1,1630 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#bde8ff">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>十一星競速 — 2048 合成對決</title>
+<style>
+/* =====================================================================
+   字級規範（重要）：全站任何狀態、任何畫面實際顯示字級都「不得低於 16px」。
+   - 所有 font-size 一律寫成固定 >=16px，或 max(16px, …)。
+   - 禁止使用 vw / rem / em 縮放造成小於 16px 的字。
+   - JS 內另有 auditFonts() 作最後防線，會把意外小於 16px 的文字強制拉回 16px。
+   - 空間不足時，改讓容器捲動或讓版面換行，而不是縮小文字。
+   ===================================================================== */
+:root{
+  --navy:#1f2a5a; --paper:#ffffff; --yellow:#ffc83d; --pink:#ff5d8f; --blue:#2f9bff;
+  --green:#2bc48a; --purple:#8c5cf0; --orange:#ff8a3d; --sky:#bde8ff; --cream:#fff3c4;
+  --app-h:100vh;
+  --p:2.4%; --g:2.4%;
+  --cs:calc((100% - 2*var(--p) - 4*var(--g))/5);
+}
+@supports (height:100dvh){ :root{ --app-h:100dvh; } }
+*{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+[hidden]{ display:none !important; }
+html,body{
+  margin:0; height:100%; overflow:hidden; overscroll-behavior:none;
+  font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Heiti TC",system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-size:16px; color:var(--navy); touch-action:manipulation;
+  background:
+    radial-gradient(circle at 12% 18%, #ffd86b 0 90px, transparent 91px),
+    radial-gradient(circle at 88% 78%, #ff9fc0 0 120px, transparent 121px),
+    radial-gradient(circle at 80% 10%, #9fe3c8 0 70px, transparent 71px),
+    #8fd3ff;
+}
+button,input{ font-family:inherit; color:inherit; }
+b,strong{ font-weight:900; }
+h1,h2,h3,p,ol,ul{ margin:0; }
+
+/* ---------- App 容器：9:16 為基準，桌面置中 ---------- */
+#app{
+  position:fixed; left:50%; top:0; transform:translateX(-50%);
+  height:var(--app-h); width:min(100vw, calc(var(--app-h) * 0.5625)); max-width:100vw;
+  overflow:hidden; background:linear-gradient(180deg,var(--sky) 0%, #e4f6ff 45%, var(--cream) 100%);
+  font-size:16px; line-height:1.35;
+}
+#app::before,#app::after{ content:""; position:absolute; border-radius:50%; pointer-events:none; z-index:0; }
+#app::before{ width:260px; height:260px; left:-90px; top:34%; background:#ffe9a3; }
+#app::after{ width:200px; height:200px; right:-70px; top:6%; background:#ffc2d6; }
+.screen{
+  position:absolute; inset:0; display:none; flex-direction:column; z-index:1;
+  padding:max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+}
+.screen.on{ display:flex; }
+.scroll{ overflow-y:auto; overflow-x:hidden; touch-action:pan-y; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+
+/* ---------- 通用元件 ---------- */
+.btn{
+  min-height:52px; padding:8px 16px; border:3px solid var(--navy); border-radius:16px; background:#fff; color:var(--navy);
+  font-size:18px; font-weight:800; box-shadow:0 4px 0 var(--navy); cursor:pointer; touch-action:manipulation;
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; text-align:center;
+}
+.btn:active:not([disabled]){ transform:translateY(3px); box-shadow:0 1px 0 var(--navy); }
+.btn.primary{ background:var(--yellow); }
+.btn.big{ min-height:64px; font-size:24px; border-radius:20px; }
+.btn.blue{ background:#bfe0ff; } .btn.pink{ background:#ffc2d6; }
+.btn[disabled]{ background:#e4e8f4; color:#4d5688; border-style:dashed; box-shadow:none; cursor:not-allowed; }
+button:focus-visible,input:focus-visible,.scroll:focus-visible{ outline:4px solid var(--pink); outline-offset:3px; }
+.chip{
+  display:inline-flex; align-items:center; gap:4px; background:#fff; border:2px solid var(--navy); border-radius:999px;
+  padding:0 10px; min-height:26px; font-size:16px; font-weight:800; white-space:nowrap; position:relative;
+}
+.note{ font-size:16px; font-weight:600; line-height:1.4; }
+.panel{ background:#fff; border:3px solid var(--navy); border-radius:20px; box-shadow:0 4px 0 var(--navy); padding:12px; }
+.seg{ display:flex; gap:6px; }
+.seg .btn{ flex:1; min-height:48px; padding:6px 4px; font-size:17px; }
+.seg .btn[aria-pressed="true"]{ background:var(--yellow); }
+.seg .btn[aria-pressed="true"]::before{ content:"✔"; }
+.tog[aria-pressed="true"]{ background:#b8f0d6; }
+
+/* ---------- 方塊顏色（啞光純色；數值一律以文字顯示，不僅靠顏色） ---------- */
+.v1{--bg:#fff1a8;--fg:#1f2a5a} .v2{--bg:#ffb84d;--fg:#1f2a5a} .v3{--bg:#ff8a5b;--fg:#1f2a5a}
+.v4{--bg:#e63946;--fg:#fff} .v5{--bg:#d62e8b;--fg:#fff} .v6{--bg:#9b4ddb;--fg:#fff}
+.v7{--bg:#5b5be0;--fg:#fff} .v8{--bg:#1e88e5;--fg:#fff} .v9{--bg:#00897b;--fg:#fff}
+.v10{--bg:#2e9e4f;--fg:#fff} .v11{--bg:#ffc700;--fg:#1f2a5a}
+.lg,.tile{ background:var(--bg); color:var(--fg); }
+
+/* ---------- 主選單 ---------- */
+#scr-menu .scroll{ flex:1; min-height:0; display:flex; flex-direction:column; }
+#shop-btn{ line-height:1.15; }
+.menu-inner{ margin:auto 0; display:flex; flex-direction:column; gap:12px; padding:6px 2px; }
+.logo{ text-align:center; }
+.logo-sub{ font-size:17px; font-weight:800; background:#fff; border:2px solid var(--navy); border-radius:999px; display:inline-block; padding:2px 14px; }
+.logo h1{ font-size:clamp(40px, 14vw, 56px); /* 下限 40px，遠大於 16px */ font-weight:900; letter-spacing:4px; line-height:1.1; margin:8px 0 4px; color:var(--navy); text-shadow:0 4px 0 #fff, 0 7px 0 var(--yellow); }
+.logo-tag{ font-size:18px; font-weight:800; }
+.lg-row{ display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:10px; }
+.lg{ width:46px; height:46px; display:grid; place-items:center; border-radius:12px; border:3px solid var(--navy); font-size:20px; font-weight:900; }
+.seg-wrap .lbl{ font-size:17px; font-weight:800; margin-bottom:4px; text-align:center; }
+.ver{ text-align:center; font-size:16px; font-weight:800; }
+
+/* ---------- 次畫面（說明 / 圖鑑 / 設定） ---------- */
+.sub-head{ display:flex; align-items:center; gap:10px; margin-bottom:8px; flex:none; }
+.sub-head h2{ font-size:26px; font-weight:900; }
+.sub-body{ flex:1; min-height:0; display:flex; flex-direction:column; gap:10px; padding-bottom:6px; }
+.sub-body h3{ font-size:20px; font-weight:900; margin-top:4px; }
+.sub-body ul,.sub-body ol{ padding-left:22px; display:flex; flex-direction:column; gap:6px; font-size:16px; font-weight:600; }
+.sub-body p{ font-size:16px; font-weight:600; }
+.kv{ font-size:16px; font-weight:600; margin-top:3px; }
+.kv b{ display:inline-block; background:var(--navy); color:#fff; border-radius:8px; padding:0 8px; margin-right:6px; font-size:16px; }
+.cx-card{ background:#fff; border:3px solid var(--navy); border-radius:16px; padding:10px; box-shadow:0 3px 0 var(--navy); }
+.cx-card h4{ margin:0 0 4px; font-size:20px; font-weight:900; display:flex; justify-content:space-between; gap:8px; }
+.cx-card.up{ border-left-width:10px; border-left-color:var(--green); }
+.cx-card.down{ border-left-width:10px; border-left-color:var(--pink); }
+.price{ background:var(--yellow); border:2px solid var(--navy); border-radius:999px; padding:0 10px; font-size:17px; white-space:nowrap; }
+table.t{ width:100%; border-collapse:collapse; font-size:16px; font-weight:700; }
+table.t th,table.t td{ border:2px solid var(--navy); padding:4px 6px; text-align:center; background:#fff; }
+table.t th{ background:#d9ecff; }
+.field{ display:flex; flex-direction:column; gap:4px; }
+.field label{ font-size:17px; font-weight:800; }
+.field input{ min-height:48px; border:3px solid var(--navy); border-radius:14px; padding:0 12px; font-size:18px; font-weight:700; background:#fff; }
+
+/* ---------- 對戰畫面 ---------- */
+#scr-game{ gap:6px; user-select:none; -webkit-user-select:none; touch-action:none; }
+.zone{ flex:1 1 0; min-height:0; display:flex; flex-direction:column; gap:3px; background:rgba(255,255,255,.75); border:3px solid var(--navy); border-radius:18px; padding:4px 6px 6px; box-shadow:0 3px 0 var(--navy); }
+.zone.ai{ background:rgba(255,226,238,.85); }
+.hdr{ flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:4px 5px; min-height:28px; }
+.who{ font-size:17px; font-weight:900; }
+.gain{ font-style:normal; position:absolute; right:6px; top:-20px; background:var(--yellow); border:2px solid var(--navy); border-radius:999px; padding:0 8px; font-size:16px; font-weight:900; opacity:0; pointer-events:none; z-index:3; }
+.gain.show{ animation:gainUp 1.6s ease-out forwards; }
+@keyframes gainUp{ 0%{opacity:0;transform:translateY(8px)} 12%{opacity:1;transform:translateY(0)} 80%{opacity:1} 100%{opacity:0;transform:translateY(-8px)} }
+.slot{ flex:1; min-height:0; display:grid; place-items:center; }
+.board{
+  position:relative; width:min(100%, 38vh); aspect-ratio:1; background:#cfdcfb; border:3px solid var(--navy); border-radius:16px; touch-action:none;
+}
+.zone.ai .board{ background:#f3cbdc; }
+@supports (width:1cqw){
+  .slot{ container-type:size; }
+  .board{ width:min(100cqw,100cqh); height:min(100cqw,100cqh); aspect-ratio:auto; container-type:inline-size; }
+}
+.slotbg,.tile{
+  position:absolute; width:var(--cs); height:var(--cs);
+  left:calc(var(--p) + var(--c) * (var(--cs) + var(--g)));
+  top:calc(var(--p) + var(--r) * (var(--cs) + var(--g)));
+  border-radius:20%;
+}
+.slotbg{ background:rgba(255,255,255,.55); }
+.layer{ position:absolute; inset:0; }
+.tile{
+  display:grid; place-items:center; border:3px solid var(--navy); font-weight:900; line-height:1; z-index:2;
+  font-size:20px; /* 後備值，>=16px */
+  transition:left .11s ease-out, top .11s ease-out;
+}
+@supports (width:1cqw){ .tile{ font-size:max(16px, 8.4cqw); } }
+.tile.ghost{ z-index:1; }
+.tile.v11{ box-shadow:0 0 0 4px #fff, 0 0 0 7px var(--orange); z-index:4; }
+.tile.v11::before{ content:"★"; position:absolute; top:-12px; left:-8px; font-size:16px; background:#fff; border:2px solid var(--navy); border-radius:50%; width:22px; height:22px; display:grid; place-items:center; }
+.tile.spawn{ animation:spawn .16s .08s backwards ease-out; }
+.tile.merged{ animation:pop .22s .08s ease-out; z-index:3; }
+.tile.vanish{ animation:vanish .2s forwards; }
+.tile.hitup{ animation:ringUp .9s ease-out; }
+.tile.hitdown{ animation:ringDown .9s ease-out; }
+.tile.hitup::after,.tile.hitdown::after{
+  position:absolute; right:-9px; top:-11px; width:22px; height:22px; border-radius:50%; border:2px solid var(--navy);
+  display:grid; place-items:center; font-size:16px; font-weight:900; line-height:1; animation:badge 1.1s forwards;
+}
+.tile.hitup::after{ content:"▲"; background:#b8f0d6; color:#0b6b46; }
+.tile.hitdown::after{ content:"▼"; background:#ffc2d6; color:#a1123f; }
+@keyframes spawn{ from{transform:scale(0)} to{transform:scale(1)} }
+@keyframes pop{ 0%{transform:scale(.7)} 60%{transform:scale(1.16)} 100%{transform:scale(1)} }
+@keyframes vanish{ to{transform:scale(.2) rotate(30deg);opacity:0} }
+@keyframes ringUp{ 0%,100%{box-shadow:0 0 0 0 transparent} 25%{box-shadow:0 0 0 5px var(--green)} }
+@keyframes ringDown{ 0%,100%{box-shadow:0 0 0 0 transparent} 25%{box-shadow:0 0 0 5px var(--pink)} }
+@keyframes badge{ 0%,70%{opacity:1} 100%{opacity:0} }
+.board.shake{ animation:shake .26s; }
+@keyframes shake{ 0%,100%{transform:translateX(0)} 20%{transform:translateX(-6px)} 40%{transform:translateX(6px)} 60%{transform:translateX(-4px)} 80%{transform:translateX(4px)} }
+.board.focus-ring{ box-shadow:0 0 0 4px var(--yellow); }
+
+.mid{ flex:none; position:relative; display:flex; flex-direction:column; gap:5px; }
+.mid-row{ display:flex; gap:8px; align-items:center; }
+.mid-row .btn{ min-height:48px; font-size:18px; padding:4px 10px; }
+#shop-btn{ flex:1; background:var(--yellow); }
+#pause-btn{ flex:none; min-width:84px; }
+.swap-hud{
+  flex:none; min-width:72px; min-height:48px; padding:4px 10px; display:grid; place-items:center;
+  background:#fff; border:3px solid var(--navy); border-radius:14px; font-size:16px; font-weight:900;
+  text-align:center; line-height:1.2; box-shadow:0 3px 0 var(--navy);
+}
+.swap-hud.flash{ background:var(--yellow); animation:msgPop .35s ease-out; }
+.swap-hud.flash b{ font-size:16px; }
+.strip{ display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.st{ border:2px solid var(--navy); border-radius:12px; background:#fff; padding:2px 6px; font-size:16px; font-weight:800; text-align:center; line-height:1.25; min-height:30px; }
+.st.pend{ background:var(--orange); border-width:3px; }
+.st.warn{ animation:blink .6s steps(2) infinite; }
+@keyframes blink{ 50%{ background:#fff0d0; } }
+.msg{
+  min-height:52px; display:flex; gap:6px; align-items:flex-start; font-size:16px; font-weight:700; line-height:1.3;
+  background:rgba(255,255,255,.92); border:2px solid var(--navy); border-radius:12px; padding:4px 8px;
+}
+.msg.pop{ animation:msgPop .3s ease-out; }
+@keyframes msgPop{ from{transform:scale(.96);background:#fff3b0} to{transform:scale(1)} }
+.tag{ flex:none; background:var(--navy); color:#fff; border-radius:8px; padding:0 7px; font-size:16px; font-weight:900; white-space:nowrap; }
+.banner{
+  position:absolute; left:0; right:0; top:54px; bottom:0; display:grid; place-items:center; pointer-events:none; z-index:6;
+  background:var(--yellow); border:3px solid var(--navy); border-radius:14px; font-size:20px; font-weight:900; text-align:center; padding:0 8px;
+  opacity:0; transform:scale(.8); transition:opacity .12s, transform .12s;
+}
+.banner.show{ opacity:1; transform:scale(1); }
+.banner.up{ background:#b8f0d6; } .banner.down{ background:#ffc2d6; } .banner.rev{ background:#ffe14d; }
+
+#ready{ position:absolute; inset:0; z-index:15; display:grid; place-items:center; pointer-events:none; }
+#ready span{ font-size:96px; font-weight:900; color:#fff; background:var(--purple); border:4px solid var(--navy); border-radius:30px; padding:0 32px; box-shadow:0 8px 0 var(--navy); animation:readyPop .5s ease-out; }
+@keyframes readyPop{ from{transform:scale(1.6);opacity:.2} to{transform:scale(1);opacity:1} }
+
+/* ---------- 疊層（暫停 / 商店 / 結算） ---------- */
+.ov{
+  position:absolute; inset:0; z-index:30; display:flex; align-items:center; justify-content:center; background:rgba(31,42,90,.42);
+  padding:max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+.modal{ width:100%; max-height:100%; overflow:auto; background:#fff; border:3px solid var(--navy); border-radius:22px; box-shadow:0 6px 0 var(--navy); padding:14px; display:flex; flex-direction:column; gap:10px; touch-action:pan-y; }
+.modal h2{ font-size:28px; font-weight:900; text-align:center; }
+.modal h3{ font-size:18px; font-weight:900; }
+.row{ display:flex; gap:8px; } .row .btn{ flex:1; }
+ol.hist{ padding-left:24px; font-size:16px; font-weight:600; display:flex; flex-direction:column; gap:3px; max-height:150px; overflow:auto; }
+.ov.sheet{ align-items:flex-end; padding-bottom:0; }
+.sheet-in{ width:100%; max-height:94%; display:flex; flex-direction:column; gap:8px; background:#fff; border:3px solid var(--navy); border-bottom:0; border-radius:24px 24px 0 0; padding:12px 12px max(12px, env(safe-area-inset-bottom)); }
+.shop-top{ display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.shop-top h2{ font-size:24px; font-weight:900; }
+.pause-banner{ background:var(--orange); border:3px solid var(--navy); border-radius:12px; padding:4px 10px; font-size:16px; font-weight:900; line-height:1.3; }
+.tabs{ display:flex; gap:6px; }
+.tabs .btn{ flex:1; min-height:46px; font-size:17px; padding:4px; }
+.tabs .btn[aria-selected="true"]{ background:var(--yellow); }
+.tabs .btn[aria-selected="true"]::before{ content:"●"; }
+.shop-list{ flex:1; min-height:120px; display:flex; flex-direction:column; gap:8px; padding:2px 2px 6px; }
+.skill{
+  display:block; width:100%; text-align:left; background:#fff; border:3px solid var(--navy); border-radius:16px; padding:8px 10px; cursor:pointer;
+  font-size:16px; font-weight:600; touch-action:pan-y; box-shadow:0 3px 0 var(--navy);
+}
+.skill.up{ border-left-width:10px; border-left-color:var(--green); }
+.skill.down{ border-left-width:10px; border-left-color:var(--pink); }
+.skill.sel{ background:#fff7cf; outline:4px solid var(--yellow); }
+.skill.dis .sk-name{ opacity:.75; }
+.sk-top{ display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.sk-name{ font-size:19px; font-weight:900; }
+.sk-sum{ margin-top:2px; }
+.sk-state{ margin-top:3px; font-weight:800; }
+.sk-state.bad{ color:#a1123f; } .sk-state.good{ color:#0b6b46; }
+.shop-foot{ display:flex; flex-direction:column; gap:6px; flex:none; }
+#shop-sel{ min-height:42px; font-weight:800; }
+
+#res-emoji{ font-size:56px; text-align:center; line-height:1.1; }
+#res-why{ text-align:center; font-size:17px; font-weight:700; }
+
+#toast{
+  position:absolute; left:10px; right:10px; top:max(10px, env(safe-area-inset-top)); z-index:60; pointer-events:none; display:flex; justify-content:center;
+}
+#toast div{ background:var(--navy); color:#fff; border-radius:14px; padding:8px 14px; font-size:16px; font-weight:800; text-align:center; opacity:0; transform:translateY(-10px); transition:opacity .2s, transform .2s; }
+#toast.on div{ opacity:1; transform:none; }
+
+#fx{ position:fixed; left:0; top:0; width:100vw; height:100vh; pointer-events:none; z-index:50; }
+#err{ position:fixed; inset:0; z-index:100; display:flex; align-items:center; justify-content:center; background:rgba(31,42,90,.7); padding:16px; }
+#err .modal{ max-width:480px; }
+#err h2{ font-size:24px; }
+#err p{ font-size:16px; font-weight:600; }
+#err pre{ white-space:pre-wrap; word-break:break-word; font-size:16px; background:#eef3ff; border-radius:10px; padding:8px; margin:0; max-height:120px; overflow:auto; }
+
+/* ---------- 減少動態效果 ---------- */
+.rm .tile{ transition:none; }
+.rm *,.rm *::before,.rm *::after{ animation-duration:.01ms !important; animation-delay:0s !important; animation-iteration-count:1 !important; }
+.rm .tile.hitup{ box-shadow:0 0 0 5px var(--green); }
+.rm .tile.hitdown{ box-shadow:0 0 0 5px var(--pink); }
+.rm .tile.hitup::after,.rm .tile.hitdown::after{ animation:none; opacity:1; }
+.rm .gain.show{ animation:none; opacity:1; }
+.rm .banner{ transition:none; }
+@media (prefers-reduced-motion:reduce){ .tile{ transition:none; } }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- ============ 主選單 ============ -->
+  <section id="scr-menu" class="screen on" aria-label="主選單">
+    <div class="scroll" tabindex="-1">
+      <div class="menu-inner">
+        <div class="logo">
+          <span class="logo-sub">2048 式合成 × AI 即時競速</span>
+          <h1>十一星競速</h1>
+          <div class="logo-tag">先合成出「11」的人獲勝！</div>
+          <div class="lg-row" id="lg-row" aria-hidden="true"></div>
+        </div>
+        <button class="btn primary big" data-act="start">開始對決</button>
+        <button class="btn" data-act="how">玩法說明</button>
+        <button class="btn" data-act="codex">技術圖鑑</button>
+        <button class="btn" data-act="settings">音效與動態效果設定</button>
+        <div class="seg-wrap">
+          <div class="lbl">AI 難度</div>
+          <div class="seg" role="group" aria-label="AI 難度">
+            <button class="btn" data-act="diff" data-v="easy" aria-pressed="false">簡單</button>
+            <button class="btn" data-act="diff" data-v="normal" aria-pressed="true">普通</button>
+            <button class="btn" data-act="diff" data-v="hard" aria-pressed="false">困難</button>
+          </div>
+        </div>
+        <div class="ver">版本 v<span id="ver-txt"></span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 玩法說明 ============ -->
+  <section id="scr-how" class="screen" aria-label="玩法說明">
+    <div class="sub-head"><button class="btn" data-act="menu">← 返回</button><h2>玩法說明</h2></div>
+    <div class="sub-body scroll" id="how-body" tabindex="0"></div>
+  </section>
+
+  <!-- ============ 技術圖鑑 ============ -->
+  <section id="scr-codex" class="screen" aria-label="技術圖鑑">
+    <div class="sub-head"><button class="btn" data-act="menu">← 返回</button><h2>技術圖鑑</h2></div>
+    <div class="sub-body scroll" id="codex-body" tabindex="0"></div>
+  </section>
+
+  <!-- ============ 設定 ============ -->
+  <section id="scr-settings" class="screen" aria-label="設定">
+    <div class="sub-head"><button class="btn" data-act="menu">← 返回</button><h2>設定</h2></div>
+    <div class="sub-body scroll" tabindex="0">
+      <button class="btn tog" data-act="toggle-sound" aria-pressed="true"><span data-sync="sound">音效：開</span></button>
+      <button class="btn tog" data-act="toggle-rm" aria-pressed="false"><span data-sync="rm">減少動態效果：關</span></button>
+      <div class="field">
+        <label>特效畫質（低效能手機建議「低」）</label>
+        <div class="seg" role="group" aria-label="特效畫質">
+          <button class="btn" data-act="quality" data-v="auto" aria-pressed="true">自動</button>
+          <button class="btn" data-act="quality" data-v="high" aria-pressed="false">高</button>
+          <button class="btn" data-act="quality" data-v="low" aria-pressed="false">低</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>AI 難度</label>
+        <div class="seg" role="group" aria-label="AI 難度">
+          <button class="btn" data-act="diff" data-v="easy" aria-pressed="false">簡單</button>
+          <button class="btn" data-act="diff" data-v="normal" aria-pressed="true">普通</button>
+          <button class="btn" data-act="diff" data-v="hard" aria-pressed="false">困難</button>
+        </div>
+      </div>
+      <div class="panel note">全螢幕：按「開始對決」時會嘗試進入全螢幕。部分瀏覽器（例如 iPhone 的 Safari）不支援或會拒絕，此時仍可正常遊玩；本遊戲無法強制隱藏系統導航列。</div>
+    </div>
+  </section>
+
+  <!-- ============ 對戰 ============ -->
+  <section id="scr-game" class="screen" aria-label="對戰畫面">
+    <div class="zone ai" id="zone-a">
+      <div class="hdr" id="hdr-a"></div>
+      <div class="slot"><div class="board" id="board-a" role="img" aria-label="AI 棋盤"></div></div>
+    </div>
+    <div class="mid" id="mid">
+      <div class="mid-row">
+        <button class="btn" id="pause-btn" data-act="pause" aria-label="暫停遊戲">⏸ 暫停</button>
+        <div id="swap-hud" class="swap-hud" aria-live="polite" title="定時換位倒數">⇅ <b id="swap-sec">88</b>s</div>
+        <button class="btn" id="shop-btn" data-act="shop" aria-label="開啟技術商店（開啟後遊戲暫停）">🛒 商店</button>
+      </div>
+      <div class="strip" aria-label="雙方技能狀態與倒數">
+        <div class="st" id="st-p"></div><div class="st" id="st-a"></div>
+      </div>
+      <div class="msg" id="msg" aria-live="polite"></div>
+      <div class="banner" id="banner" aria-hidden="true"></div>
+    </div>
+    <div class="zone" id="zone-p">
+      <div class="hdr" id="hdr-p"></div>
+      <div class="slot"><div class="board" id="board-p" role="img" aria-label="我方棋盤"></div></div>
+    </div>
+  </section>
+
+  <!-- ============ 暫停 ============ -->
+  <div class="ov" id="ov-pause" role="dialog" aria-modal="true" aria-labelledby="pause-t" hidden>
+    <div class="modal">
+      <h2 id="pause-t">⏸ 遊戲已暫停</h2>
+      <p class="note" style="text-align:center">AI 行動、延時技能倒數全部停止。</p>
+      <button class="btn primary big" data-act="resume" id="resume-btn">▶ 繼續</button>
+      <div class="row">
+        <button class="btn tog" data-act="toggle-sound" aria-pressed="true"><span data-sync="sound">音效：開</span></button>
+        <button class="btn tog" data-act="toggle-rm" aria-pressed="false"><span data-sync="rm">減少動態：關</span></button>
+      </div>
+      <div class="row">
+        <button class="btn blue" data-act="restart" data-confirm="1">重新開始</button>
+        <button class="btn pink" data-act="quit" data-confirm="1">返回主選單</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 商店 ============ -->
+  <div class="ov sheet" id="ov-shop" role="dialog" aria-modal="true" aria-labelledby="shop-t" hidden>
+    <div class="sheet-in">
+      <div class="shop-top"><h2 id="shop-t">🛒 技術商店</h2><span class="chip">🪙 <b id="shop-tk">0</b></span></div>
+      <div class="pause-banner" role="status">⏸ 商店開啟中：遊戲「已暫停」。AI、倒數全部停止；購買後立即施放並自動繼續。每項技術每局僅可購買一次。</div>
+      <p class="note" style="text-align:center;margin:0">本輪三選一（增／減混合），點選後確認購買</p>
+      <div class="shop-list scroll" id="shop-list" role="listbox" aria-label="技術清單" tabindex="0"></div>
+      <div class="shop-foot">
+        <div id="shop-sel" class="note" aria-live="polite"></div>
+        <div class="row">
+          <button class="btn" data-act="shop-refresh" id="refresh-btn">刷新 🪙200</button>
+          <button class="btn" data-act="shop-close">關閉並繼續</button>
+          <button class="btn primary" id="buy-btn" data-act="shop-buy" disabled>確認購買</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 結算 ============ -->
+  <div class="ov" id="ov-result" role="dialog" aria-modal="true" aria-labelledby="res-t" hidden>
+    <div class="modal">
+      <div id="res-emoji" aria-hidden="true"></div>
+      <h2 id="res-t"></h2>
+      <p id="res-why"></p>
+      <table class="t" id="res-table"></table>
+      <p class="note" style="text-align:center">時間 <b id="res-time"></b></p>
+      <button class="btn primary big" data-act="again" id="again-btn">再來一局</button>
+      <button class="btn" data-act="quit-now">返回主選單</button>
+    </div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"><div></div></div>
+</div>
+
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<div id="err" hidden role="alertdialog" aria-modal="true" aria-labelledby="err-t">
+  <div class="modal">
+    <h2 id="err-t">發生問題</h2>
+    <p id="err-msg"></p>
+    <pre id="err-detail"></pre>
+    <div class="row">
+      <button class="btn primary" id="err-retry">重試（重新載入）</button>
+      <button class="btn" id="err-skip">不使用特效繼續</button>
+    </div>
+  </div>
+</div>
+
+<!-- Three.js r152（含全域 THREE 的 UMD 版本）；jsDelivr 失敗時自動改用 unpkg -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js"></script>
+<script>window.THREE||document.write('<script src="https://unpkg.com/three@0.152.2/build/three.min.js"><\/script>')</script>
+
+<script>
+(() => {
+'use strict';
+
+/* =====================================================================
+   版本號
+   ★★★ 提醒：之後每次修改本檔案內容（程式、文案、樣式），都必須同步更新 APP_VERSION ★★★
+   ===================================================================== */
+const APP_VERSION = '1.0.5';
+
+/* =====================================================================
+   常數（所有公式、數值皆於「玩法說明」「技術圖鑑」公開）
+   ===================================================================== */
+const N = 5, CELLS = 25, WIN_V = 11;
+const SCORE_STEP = 123, TOKEN_MIN = 7, TOKEN_MAX = 33, SWAP_SEC = 88, SWAP_TOKEN = 321;
+const DELAY_SEC = 30, MAX_PENDING = 3, SHOP_REFRESH_COST = 200;
+const GP = 2.4, CS = (100 - 2 * GP - 4 * GP) / 5;            // 與 CSS --p/--g/--cs 一致（百分比）
+const TILE_BG = ['', '#fff1a8', '#ffb84d', '#ff8a5b', '#e63946', '#d62e8b', '#9b4ddb', '#5b5be0', '#1e88e5', '#00897b', '#2e9e4f', '#ffc700'];
+const AI_CFG = {
+  easy:   { name: '簡單', interval: 0.7,  randomRate: 0.30, depth: 1, thr: 14, buyChance: 0.5 },
+  normal: { name: '普通', interval: 0.4,  randomRate: 0.08, depth: 1, thr: 6,  buyChance: 0.8 },
+  hard:   { name: '困難', interval: 0.25, randomRate: 0,    depth: 2, thr: 3,  buyChance: 1 }
+};
+const DIRS = { left: '←', right: '→', up: '↑', down: '↓' };
+
+/* ---------- 技術表 ----------
+   cat: up=增（作用於我方）／down=減（作用於對方）；d: 有號變化量
+   價格僅 增：20/55/100，減：24/66/120 */
+const SKILLS = [
+  { id:'u_peak',  cat:'up', price:20,  name:'登頂加一', kind:'max', d:+1, chance:1,
+    eff:'我方最高數值的一格 +1。', range:'我方「數值等於全場最高」的所有格；並列時等機率擇一。', limit:'我方至少要有 1 個非空格。' },
+  { id:'u_row',   cat:'up', price:20,  name:'橫排增幅', kind:'line', axis:'row', d:+1, chance:.5,
+    eff:'50% 機率：隨機一排（橫向）的非空格各 +1。', range:'在「至少有 1 個非空格」的排中等機率選 1 排。', limit:'判定失敗仍扣代幣；至少 1 個非空格。' },
+  { id:'u_col',   cat:'up', price:20,  name:'直列增幅', kind:'line', axis:'col', d:+1, chance:.5,
+    eff:'50% 機率：隨機一列（直向）的非空格各 +1。', range:'在「至少有 1 個非空格」的列中等機率選 1 列。', limit:'判定失敗仍扣代幣；至少 1 個非空格。' },
+  { id:'u_tri',   cat:'up', price:55,  name:'三連升級', kind:'n', count:3, d:+1, chance:1,
+    eff:'隨機 3 個非空格各 +1。', range:'從我方全部非空格不重複抽 3 格；不足 3 格時全部生效。', limit:'至少 1 個非空格。' },
+  { id:'u_leap',  cat:'up', price:55,  name:'一格躍升', kind:'n', count:1, d:+3, chance:1,
+    eff:'隨機 1 個非空格 +3。', range:'從我方全部非空格等機率抽 1 格。', limit:'數值可超過 11；僅恰好為 11 才算勝利。' },
+  { id:'u_storm', cat:'up', price:100, name:'暴風升階', kind:'n', count:5, d:+2, chance:.4,
+    eff:'40% 機率：隨機 5 個非空格各 +2。', range:'從我方全部非空格不重複抽 5 格；不足 5 格時全部生效。', limit:'判定失敗仍扣代幣；數值可超過 11；僅恰好為 11 才算勝利。' },
+  { id:'u_tri3',  cat:'up', price:100, name:'一變三', kind:'conv', from:1, to:3, d:+2, chance:1,
+    eff:'我方全場所有數值「1」的格子升為「3」。', range:'我方全場所有「1」（非隨機，全部生效）。', limit:'我方場上至少要有 1 個「1」。' },
+  { id:'u_fill',  cat:'up', price:55,  name:'延時填滿', kind:'delay', chance:1,
+    eff:`施放後倒數 ${DELAY_SEC} 秒；時間到時，在我方「當時」所有空格填入「1」。`, range:'倒數結束當下的全部空格（非隨機）。',
+    limit:`施放當下我方至少有 1 個空格；可疊加，每個計時獨立，同方最多同時 ${MAX_PENDING} 個；暫停／商店期間不倒數；若倒數結束時沒有空格則無事發生。` },
+  { id:'u_avg3',  cat:'up', price:100, name:'九宮均化', kind:'avg3', chance:1,
+    eff:'立即在我方隨機選取一個 3×3 區域，將區內所有格統一為該區的平均數值。', range:'5×5 棋盤上 9 種可能的 3×3 區域等機率擇一；區內空格一併填入平均數值。', limit:'我方至少要有 1 個非空格。' },
+  { id:'d_peak',  cat:'down', price:24,  name:'削峰', kind:'max', d:-1, chance:1,
+    eff:'對方最高數值的一格 −1（最低 1）。', range:'對方「數值等於全場最高」的所有格；並列時等機率擇一。', limit:'對方至少有 1 個數值 ≥2 的格子。' },
+  { id:'d_row',   cat:'down', price:24,  name:'橫排衰退', kind:'line', axis:'row', d:-1, chance:.5,
+    eff:'50% 機率：對方隨機一排（橫向）的非空格各 −1。', range:'在「至少有 1 個非空格」的排中等機率選 1 排。', limit:'判定失敗仍扣代幣；對方至少有 1 個數值 ≥2 的格子；最低 1。' },
+  { id:'d_col',   cat:'down', price:24,  name:'直列衰退', kind:'line', axis:'col', d:-1, chance:.5,
+    eff:'50% 機率：對方隨機一列（直向）的非空格各 −1。', range:'在「至少有 1 個非空格」的列中等機率選 1 列。', limit:'判定失敗仍扣代幣；對方至少有 1 個數值 ≥2 的格子；最低 1。' },
+  { id:'d_tri',   cat:'down', price:66,  name:'三點打擊', kind:'n', count:3, d:-1, chance:1,
+    eff:'對方隨機 3 個非空格各 −1。', range:'從對方全部非空格不重複抽 3 格；不足 3 格時全部生效。', limit:'對方至少有 1 個數值 ≥2 的格子；最低 1。' },
+  { id:'d_snipe', cat:'down', price:66,  name:'狙擊重創', kind:'n', count:1, d:-3, chance:1,
+    eff:'對方隨機 1 個非空格 −3。', range:'從對方全部非空格等機率抽 1 格。', limit:'對方至少有 1 個數值 ≥2 的格子；最低 1。' },
+  { id:'d_storm', cat:'down', price:120, name:'崩壞風暴', kind:'n', count:5, d:-2, chance:.4,
+    eff:'40% 機率：對方隨機 5 個非空格各 −2。', range:'從對方全部非空格不重複抽 5 格；不足 5 格時全部生效。', limit:'判定失敗仍扣代幣；對方至少有 1 個數值 ≥2 的格子；最低 1。' },
+  { id:'d_reset', cat:'down', price:120, name:'三返一', kind:'conv', from:3, to:1, d:-2, chance:1,
+    eff:'對方全場所有數值「3」的格子降為「1」。', range:'對方全場所有「3」（非隨機，全部生效）。', limit:'對方場上至少要有 1 個「3」。' },
+  { id:'d_purge', cat:'down', price:66,  name:'清掃低階', kind:'clear', chance:1,
+    eff:'立即清除對方所有數值為 1～3 的格子（變成空格）。', range:'對方全場數值 1、2、3 的所有格（非隨機，全部生效）。', limit:'對方場上至少要有 1 個數值 1～3 的格子。' },
+  { id:'d_scramble', cat:'down', price:120, name:'錯位打亂', kind:'scramble', chance:1,
+    eff:'打亂對方所有非空格的位置，並盡量使相鄰上下左右無法直接合成。', range:'對方全場所有非空格（位置重排）。', limit:'對方至少要有 2 個非空格。' }
+];
+const SK = Object.fromEntries(SKILLS.map(s => [s.id, s]));
+
+/* =====================================================================
+   小工具
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const qsa = (s, r = document) => Array.from(r.querySelectorAll(s));
+const ac = new AbortController();                      // 所有事件統一掛 signal，dispose() 時一次解除，避免重複綁定
+function on(t, ev, fn, opt) { t.addEventListener(ev, fn, Object.assign({ signal: ac.signal }, opt || {})); }
+const other = s => (s === 'p' ? 'a' : 'p');
+const idx = (r, c) => r * N + c, rowOf = i => Math.floor(i / N), colOf = i => i % N;
+const pctText = c => Math.round(c * 100) + '%';
+const fmtTime = s => { s = Math.floor(s); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+
+// 可播種亂數（mulberry32）
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function makeRng(seed) {
+  const f = mulberry32(seed);
+  f.int = (a, b) => a + Math.floor(f() * (b - a + 1));
+  f.pick = arr => arr[Math.floor(f() * arr.length)];
+  f.sample = (arr, k) => { const a = arr.slice(), out = []; k = Math.min(k, a.length); for (let i = 0; i < k; i++) { const j = i + Math.floor(f() * (a.length - i)); const t = a[i]; a[i] = a[j]; a[j] = t; out.push(a[i]); } return out; };
+  return f;
+}
+// 視覺用計時器（只用於 UI 動畫收尾，遊戲邏輯一律走 update(dt)，因此暫停時不會有邏輯殘留）
+const vTimers = new Set();
+function vTimeout(fn, ms) { const id = setTimeout(() => { vTimers.delete(id); try { fn(); } catch (e) { console.warn(e); } }, ms); vTimers.add(id); return id; }
+function clearVTimers() { vTimers.forEach(clearTimeout); vTimers.clear(); }
+function restartAnim(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+
+/* =====================================================================
+   設定
+   ===================================================================== */
+const LS_KEY = 'eleven-rush-settings-v1';
+const settings = (() => {
+  const s = { sound: true, rm: false, quality: 'auto', diff: 'normal' };
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) Object.assign(s, JSON.parse(raw));
+    else if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) s.rm = true;
+  } catch (e) { /* 隱私模式等情況：忽略 */ }
+  if (!AI_CFG[s.diff]) s.diff = 'normal';
+  return s;
+})();
+function saveSettings() { try { localStorage.setItem(LS_KEY, JSON.stringify(settings)); } catch (e) { /* ignore */ } }
+let autoQ = (() => { try { return ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3) ? 'low' : 'high'; } catch (e) { return 'high'; } })();
+const effQuality = () => (settings.quality === 'auto' ? autoQ : settings.quality);
+
+/* =====================================================================
+   音效（WebAudio 合成；需使用者互動後才建立／啟用）
+   ===================================================================== */
+const Sound = {
+  ctx: null, master: null,
+  unlock() {
+    if (!settings.sound) return;
+    try {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+        this.ctx = new AC(); this.master = this.ctx.createGain(); this.master.gain.value = 0.22; this.master.connect(this.ctx.destination);
+      }
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+    } catch (e) { console.warn('audio', e); }
+  },
+  tone(f, d, type = 'sine', vol = 0.5, slide = 0, delay = 0) {
+    if (!settings.sound || !this.ctx || this.ctx.state !== 'running') return;
+    try {
+      const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f + slide), t + d);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g); g.connect(this.master); o.start(t); o.stop(t + d + 0.03);
+    } catch (e) { /* ignore */ }
+  },
+  play(name, a) {
+    switch (name) {
+      case 'ui': this.tone(520, 0.07, 'triangle', 0.3); break;
+      case 'move': this.tone(200, 0.06, 'triangle', 0.25); break;
+      case 'merge': { const f = 330 * Math.pow(2, (a || 2) / 12 * 1.2); this.tone(f, 0.16, 'square', 0.22); this.tone(f * 1.5, 0.14, 'triangle', 0.2, 0, 0.05); break; }
+      case 'bad': this.tone(150, 0.16, 'sawtooth', 0.22, -50); break;
+      case 'token': this.tone(880, 0.08, 'square', 0.2); this.tone(1320, 0.12, 'square', 0.2, 0, 0.07); break;
+      case 'skillUp': [440, 554, 659, 880].forEach((f, i) => this.tone(f, 0.14, 'triangle', 0.3, 0, i * 0.06)); break;
+      case 'skillDown': [660, 523, 392, 262].forEach((f, i) => this.tone(f, 0.14, 'sawtooth', 0.2, 0, i * 0.06)); break;
+      case 'rev': [392, 523, 392, 659, 784].forEach((f, i) => this.tone(f, 0.15, 'square', 0.22, 0, i * 0.08)); break;
+      case 'win': [523, 659, 784, 1046, 784, 1046, 1318].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.35, 0, i * 0.11)); break;
+      case 'lose': [392, 330, 262, 196].forEach((f, i) => this.tone(f, 0.3, 'triangle', 0.3, 0, i * 0.18)); break;
+      case 'draw': [440, 440, 330].forEach((f, i) => this.tone(f, 0.25, 'triangle', 0.3, 0, i * 0.18)); break;
+      case 'tick': this.tone(700, 0.08, 'square', 0.2); break;
+    }
+  }
+};
+function unlockAudio() { Sound.unlock(); }
+
+/* =====================================================================
+   WebGL 特效層（Three.js）：粒子 / 彩帶 / 衝擊環 / 光束
+   - 以螢幕像素為座標的正交相機；啞光純色、不使用泛光
+   - 若 WebGL 或 CDN 失敗：FX.ok=false，所有呼叫皆為 no-op，遊戲仍可玩
+   ===================================================================== */
+const FX = (() => {
+  const CAP = 900;
+  let ok = false, renderer, scene, camera, geo, mat, pts, W = 1, H = 1, PR = 1, lim = 600, mult = 1, rmode = false, maxPS = 128;
+  const aPos = new Float32Array(CAP * 3), aCol = new Float32Array(CAP * 3), aSize = new Float32Array(CAP), aAlpha = new Float32Array(CAP), aRot = new Float32Array(CAP), aShape = new Float32Array(CAP);
+  const X = new Float32Array(CAP), Y = new Float32Array(CAP), VX = new Float32Array(CAP), VY = new Float32Array(CAP), T = new Float32Array(CAP), TT = new Float32Array(CAP);
+  const S0 = new Float32Array(CAP), S1 = new Float32Array(CAP), A0 = new Float32Array(CAP), G = new Float32Array(CAP), DR = new Float32Array(CAP), VR = new Float32Array(CAP), ROT = new Float32Array(CAP);
+  const act = new Uint8Array(CAP);
+  let cursor = 0, activeN = 0, dirty = false, beams = [], emitters = [], ambAcc = 0;
+  let onLost = null;
+  const hex = c => { const n = parseInt(c.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const rpick = a => a[Math.floor(Math.random() * a.length)];
+  const PAL = ['#ffc83d', '#ff5d8f', '#2f9bff', '#2bc48a', '#8c5cf0', '#ff8a3d'];
+
+  const VS = `
+    attribute vec3 aColor; attribute float aSize; attribute float aAlpha; attribute float aRot; attribute float aShape;
+    uniform float uPR; varying vec3 vColor; varying float vAlpha; varying float vRot; varying float vShape;
+    void main(){ vColor=aColor; vAlpha=aAlpha; vRot=aRot; vShape=aShape;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_PointSize=aSize*uPR; }`;
+  const FS = `
+    varying vec3 vColor; varying float vAlpha; varying float vRot; varying float vShape;
+    void main(){
+      vec2 p=gl_PointCoord-0.5; float s=sin(vRot), c=cos(vRot); p=vec2(c*p.x-s*p.y, s*p.x+c*p.y);
+      if(vShape<0.5){ if(length(p)>0.5) discard; }
+      else if(vShape<1.5){ if(abs(p.x)>0.45||abs(p.y)>0.22) discard; }
+      else if(vShape<2.5){ float d=length(p); if(d>0.5||d<0.4) discard; }
+      else { if(abs(p.x)+abs(p.y)>0.5) discard; }
+      gl_FragColor=vec4(vColor,vAlpha); }`;
+
+  function init(canvas, lostCb) {
+    const T3 = window.THREE; if (!T3) throw new Error('Three.js 未載入（CDN 可能被阻擋或網路中斷）');
+    onLost = lostCb;
+    renderer = new T3.WebGLRenderer({ canvas, alpha: true, antialias: false, powerPreference: 'low-power' });
+    const gl = renderer.getContext(); if (!gl) throw new Error('無法建立 WebGL 內容（此裝置或瀏覽器可能不支援 WebGL）');
+    renderer.setClearColor(0x000000, 0);
+    scene = new T3.Scene(); camera = new T3.OrthographicCamera(0, 1, 0, -1, -10, 10);
+    geo = new T3.BufferGeometry();
+    const mk = (arr, n) => { const a = new T3.BufferAttribute(arr, n); a.setUsage(T3.DynamicDrawUsage); return a; };
+    geo.setAttribute('position', mk(aPos, 3)); geo.setAttribute('aColor', mk(aCol, 3)); geo.setAttribute('aSize', mk(aSize, 1));
+    geo.setAttribute('aAlpha', mk(aAlpha, 1)); geo.setAttribute('aRot', mk(aRot, 1)); geo.setAttribute('aShape', mk(aShape, 1));
+    mat = new T3.ShaderMaterial({ uniforms: { uPR: { value: 1 } }, vertexShader: VS, fragmentShader: FS, transparent: true, depthTest: false, depthWrite: false });
+    pts = new T3.Points(geo, mat); pts.frustumCulled = false; scene.add(pts);
+    const r = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE); maxPS = r ? r[1] : 64;
+    on(canvas, 'webglcontextlost', e => { e.preventDefault(); ok = false; if (onLost) onLost(); });
+    on(canvas, 'webglcontextrestored', () => { ok = true; });
+    ok = true; resize();
+  }
+  function resize() {
+    if (!renderer) return;
+    W = window.innerWidth; H = window.innerHeight;
+    PR = Math.min(window.devicePixelRatio || 1, effQuality() === 'low' ? 1 : 2);
+    renderer.setPixelRatio(PR); renderer.setSize(W, H);
+    camera.right = W; camera.bottom = -H; camera.updateProjectionMatrix(); mat.uniforms.uPR.value = PR;
+  }
+  function setQuality(q, rm) {
+    rmode = rm; lim = q === 'low' ? 220 : 700; mult = (q === 'low' ? 0.4 : 1) * (rm ? 0.3 : 1);
+    for (let i = lim; i < CAP; i++) { act[i] = 0; aSize[i] = 0; }
+    dirty = true; resize();
+  }
+  function spawn(x, y, vx, vy, life, s0, s1, col, g, drag, shape, a0, vr, rot0) {
+    let i = -1;
+    for (let k = 0; k < lim; k++) { const j = (cursor + k) % lim; if (!act[j]) { i = j; break; } }
+    if (i < 0) i = cursor % lim;
+    cursor = (i + 1) % lim;
+    act[i] = 1; X[i] = x; Y[i] = y; VX[i] = vx; VY[i] = vy; T[i] = TT[i] = life; S0[i] = s0; S1[i] = s1; G[i] = g; DR[i] = drag; A0[i] = a0; VR[i] = vr; ROT[i] = rot0 || 0;
+    const c = hex(col); aCol[i * 3] = c[0]; aCol[i * 3 + 1] = c[1]; aCol[i * 3 + 2] = c[2]; aShape[i] = shape;
+    aPos[i * 3] = x; aPos[i * 3 + 1] = -y; aSize[i] = s0; aAlpha[i] = a0; aRot[i] = ROT[i];
+  }
+  /* burst: o={n,speed:[a,b],angle:[a0,a1],life:[a,b],size:[a,b],end:倍率,colors,g,drag,shapes,a} */
+  function burst(x, y, o) {
+    if (!ok) return;
+    const n = Math.max(1, Math.round((o.n || 10) * mult)), sp = o.speed || [60, 200], an = o.angle || [0, Math.PI * 2], lf = o.life || [0.4, 0.8], sz = o.size || [6, 11];
+    const cols = o.colors || PAL, shapes = o.shapes || [0, 1, 3];
+    for (let k = 0; k < n; k++) {
+      const a = rnd(an[0], an[1]), s = rnd(sp[0], sp[1]), size = rnd(sz[0], sz[1]);
+      spawn(x, y, Math.cos(a) * s, Math.sin(a) * s, rnd(lf[0], lf[1]), size, size * (o.end === undefined ? 0.4 : o.end), rpick(cols), o.g === undefined ? 300 : o.g, o.drag === undefined ? 1.6 : o.drag, rpick(shapes), o.a || 0.9, rnd(-8, 8), rnd(0, 6.28));
+    }
+  }
+  function ring(x, y, col, size, dur) { if (!ok) return; spawn(x, y, 0, 0, dur || 0.5, size * 0.25, Math.min(size, maxPS / PR), col, 0, 0, 2, 0.85, 0, 0); }
+  function beam(a, b, col, dur, cb) {
+    if (!ok) return;
+    beams.push({ a, b, t: 0, dur, col, cb, cx: (a.x + b.x) / 2 + rnd(-90, 90), cy: (a.y + b.y) / 2 - 50 });
+  }
+  function confetti(dur, kind) {
+    if (!ok) return;
+    const win = kind === 'win', lose = kind === 'lose';
+    emitters.push({ t: rmode ? dur * 0.5 : dur, acc: 0, rate: lose ? 26 : 100, fn: () => {
+      const cols = lose ? ['#bfe0ff', '#9fc7f0', '#ffffff', '#8aa8e0'] : kind === 'draw' ? ['#2f9bff', '#ffc83d', '#ffffff'] : PAL;
+      const s = rnd(8, 14);
+      spawn(rnd(0, W), -12, rnd(-80, 80), rnd(lose ? 160 : 120, lose ? 260 : 320), rnd(2.6, 4), s, s, rpick(cols), win ? 260 : 120, 0.2, lose ? 0 : rpick([1, 1, 3, 0]), 0.9, rnd(-6, 6), rnd(0, 6.28));
+    } });
+  }
+  function ambient(dt, onFlag) {
+    if (!ok || !onFlag || rmode) return;
+    ambAcc += dt * (lim > 300 ? 6 : 2.5);
+    while (ambAcc >= 1) {
+      ambAcc--; const s = rnd(9, 15);
+      spawn(rnd(0, W), -12, rnd(-20, 20), rnd(40, 90), 7, s, s, rpick(PAL), 8, 0, rpick([1, 3, 0]), 0.5, rnd(-2, 2), rnd(0, 6.28));
+    }
+  }
+  function clear() { act.fill(0); aSize.fill(0); beams = []; emitters = []; dirty = true; if (ok) update(0); }
+  function update(dt) {
+    if (!ok) return;
+    for (let e = emitters.length - 1; e >= 0; e--) {
+      const em = emitters[e]; em.t -= dt; em.acc += em.rate * mult * dt;
+      while (em.acc >= 1) { em.acc--; em.fn(); }
+      if (em.t <= 0) emitters.splice(e, 1);
+    }
+    for (let b = beams.length - 1; b >= 0; b--) {
+      const m = beams[b]; m.t += dt; const u = Math.min(1, m.t / m.dur), e = u * u * (3 - 2 * u), iu = 1 - e;
+      const x = iu * iu * m.a.x + 2 * iu * e * m.cx + e * e * m.b.x, y = iu * iu * m.a.y + 2 * iu * e * m.cy + e * e * m.b.y;
+      spawn(x, y, 0, 0, 0.16, 16, 10, m.col, 0, 0, 0, 0.95, 0, 0);
+      for (let k = 0; k < Math.max(1, Math.round(2 * mult)); k++) spawn(x + rnd(-6, 6), y + rnd(-6, 6), rnd(-40, 40), rnd(-40, 40), rnd(0.25, 0.45), rnd(6, 10), 2, rpick(PAL), 0, 2, rpick([0, 3]), 0.85, rnd(-5, 5), rnd(0, 6));
+      if (u >= 1) { beams.splice(b, 1); try { m.cb && m.cb(); } catch (er) { console.warn(er); } }
+    }
+    activeN = 0;
+    for (let i = 0; i < lim; i++) {
+      if (!act[i]) continue;
+      T[i] -= dt;
+      if (T[i] <= 0) { act[i] = 0; aSize[i] = 0; dirty = true; continue; }
+      const k = 1 - T[i] / TT[i];
+      VY[i] += G[i] * dt; const dr = Math.max(0, 1 - DR[i] * dt); VX[i] *= dr; VY[i] *= dr;
+      X[i] += VX[i] * dt; Y[i] += VY[i] * dt; ROT[i] += VR[i] * dt;
+      aPos[i * 3] = X[i]; aPos[i * 3 + 1] = -Y[i];
+      aSize[i] = Math.min(maxPS / PR, S0[i] + (S1[i] - S0[i]) * k);
+      aAlpha[i] = A0[i] * Math.min(1, (1 - k) * 3.2); aRot[i] = ROT[i]; activeN++;
+    }
+    if (activeN > 0 || dirty) {
+      ['position', 'aColor', 'aSize', 'aAlpha', 'aRot', 'aShape'].forEach(n => { geo.attributes[n].needsUpdate = true; });
+      geo.setDrawRange(0, lim);
+      try { renderer.render(scene, camera); } catch (e) { ok = false; console.warn('render', e); }
+      dirty = false;
+    }
+  }
+  return {
+    get ok() { return ok; }, set ok(v) { ok = v; }, busy: () => activeN > 30,
+    init, resize, setQuality, burst, ring, beam, confetti, ambient, clear, update,
+    dispose() { try { clear(); if (geo) geo.dispose(); if (mat) mat.dispose(); if (renderer) renderer.dispose(); } catch (e) { /* ignore */ } ok = false; }
+  };
+})();
+
+/* =====================================================================
+   棋盤規則（純函式）
+   cell = null | {id, v}
+   ===================================================================== */
+const LINE_TABLE = {};
+['left', 'right', 'up', 'down'].forEach(d => {
+  LINE_TABLE[d] = [0, 1, 2, 3, 4].map(k => {
+    const out = [];
+    for (let j = 0; j < N; j++) {
+      let r, c;
+      if (d === 'left') { r = k; c = j; } else if (d === 'right') { r = k; c = N - 1 - j; }
+      else if (d === 'up') { c = k; r = j; } else { c = k; r = N - 1 - j; }
+      out.push(idx(r, c));
+    }
+    return out;
+  });
+});
+const emptyCells = b => { const o = []; b.forEach((c, i) => { if (!c) o.push(i); }); return o; };
+const maxVal = b => { let m = 0; for (const c of b) if (c && c.v > m) m = c.v; return m; };
+const cloneBoard = b => b.map(c => (c ? { id: c.id, v: c.v } : null));
+function hasMove(b) {
+  for (let i = 0; i < CELLS; i++) {
+    if (!b[i]) return true;
+    if (colOf(i) < N - 1 && b[i + 1] && b[i + 1].v === b[i].v) return true;
+    if (rowOf(i) < N - 1 && b[i + N] && b[i + N].v === b[i].v) return true;
+  }
+  return false;
+}
+/* 整盤滑動：每格每次滑動最多參與一次合成；回傳新棋盤、得分、合成清單、殘影目標 */
+function slide(board, dir, newId) {
+  const nb = new Array(CELLS).fill(null); let gain = 0, moved = false; const merges = [], ghosts = new Map();
+  for (const line of LINE_TABLE[dir]) {
+    const out = [];
+    for (const from of line) {
+      const c = board[from]; if (!c) continue;
+      const last = out[out.length - 1];
+      if (last && !last.m && last.v === c.v) { last.v++; last.m = true; last.srcs.push(c.id); gain += last.v; }
+      else out.push({ v: c.v, cell: c, from, m: false, srcs: [c.id] });
+    }
+    out.forEach((o, j) => {
+      const to = line[j];
+      if (o.m) { const nc = { id: newId(), v: o.v }; nb[to] = nc; merges.push({ idx: to, v: o.v, id: nc.id }); o.srcs.forEach(id => ghosts.set(id, to)); moved = true; }
+      else { nb[to] = o.cell; if (to !== o.from) moved = true; }
+    });
+  }
+  return { board: nb, moved, gain, merges, ghosts };
+}
+
+/* =====================================================================
+   技術結算（純函式：對傳入的 board 直接修改；AI 評估時傳入複本）
+   ===================================================================== */
+function resolveSkill(sk, board, rng, newId) {
+  const res = { success: true, changes: [], cleared: [], added: [], detail: '', roll: null };
+  if (sk.chance < 1) {
+    const need = Math.round(sk.chance * 100), roll = Math.floor(rng() * 100); res.roll = roll;       // 擲 0～99，小於成功率即成功
+    if (roll >= need) { res.success = false; res.detail = `機率判定失敗（成功率 ${need}%，擲出 ${roll}，需小於 ${need}）`; return res; }
+  }
+  const nonEmpty = []; board.forEach((c, i) => { if (c) nonEmpty.push(i); });
+  let selected = 0, prefix = '';
+  const bump = i => {
+    const c = board[i], from = c.v, to = from + sk.d; selected++;
+    if (to !== from) {
+      if (to <= 0) { res.cleared.push({ idx: i, id: c.id, from }); board[i] = null; res.changes.push({ idx: i, id: c.id, from, to: 0 }); }
+      else { c.v = to; res.changes.push({ idx: i, id: c.id, from, to }); }
+    }
+  };
+  switch (sk.kind) {
+    case 'max': { const m = maxVal(board), cand = nonEmpty.filter(i => board[i].v === m); if (cand.length) bump(rng.pick(cand)); break; }
+    case 'line': {
+      const lines = [];
+      for (let k = 0; k < N; k++) { const cells = []; for (let j = 0; j < N; j++) { const i = sk.axis === 'row' ? idx(k, j) : idx(j, k); if (board[i]) cells.push(i); } if (cells.length) lines.push({ k, cells }); }
+      if (lines.length) { const L = rng.pick(lines); prefix = `第 ${L.k + 1} ${sk.axis === 'row' ? '排' : '列'}：`; L.cells.forEach(bump); }
+      break;
+    }
+    case 'n': rng.sample(nonEmpty, sk.count).forEach(bump); break;
+    case 'conv': nonEmpty.forEach(i => { const c = board[i]; if (c.v === sk.from) { selected++; res.changes.push({ idx: i, id: c.id, from: c.v, to: sk.to }); c.v = sk.to; } }); break;
+    case 'clear': nonEmpty.forEach(i => { const c = board[i]; if (c.v >= 1 && c.v <= 3) { res.cleared.push({ idx: i, id: c.id, from: c.v }); board[i] = null; } }); break;
+    case 'avg3': {
+      const origins = [];
+      for (let r = 0; r <= N - 3; r++) for (let c = 0; c <= N - 3; c++) origins.push([r, c]);
+      const [or, oc] = rng.pick(origins);
+      let sum = 0; const idxs = [];
+      for (let dr = 0; dr < 3; dr++) for (let dc = 0; dc < 3; dc++) {
+        const i = idx(or + dr, oc + dc); idxs.push(i); sum += board[i] ? board[i].v : 0;
+      }
+      const avg = Math.round(sum / 9);
+      prefix = `3×3 區域（第 ${or + 1}–${or + 3} 排、第 ${oc + 1}–${oc + 3} 列）：`;
+      idxs.forEach(i => {
+        selected++;
+        const from = board[i] ? board[i].v : 0;
+        if (avg <= 0) {
+          if (board[i]) { res.cleared.push({ idx: i, id: board[i].id, from }); board[i] = null; res.changes.push({ idx: i, id: null, from, to: 0 }); }
+        } else if (board[i]) {
+          if (board[i].v !== avg) { res.changes.push({ idx: i, id: board[i].id, from, to: avg }); board[i].v = avg; }
+        } else {
+          const nc = { id: newId(), v: avg }; board[i] = nc;
+          res.added.push({ idx: i, id: nc.id, v: avg });
+          res.changes.push({ idx: i, id: nc.id, from: 0, to: avg });
+        }
+      });
+      break;
+    }
+    case 'scramble': {
+      const tiles = [];
+      nonEmpty.forEach(i => { tiles.push(board[i]); board[i] = null; });
+      if (tiles.length < 2) break;
+      let best = null, bestConf = Infinity;
+      for (let t = 0; t < 48; t++) {
+        const slots = rng.sample(Array.from({ length: CELLS }, (_, i) => i), CELLS);
+        const trial = new Array(CELLS).fill(null);
+        tiles.forEach((c, k) => { trial[slots[k]] = c; });
+        let conf = 0;
+        for (let i = 0; i < CELLS; i++) {
+          if (!trial[i]) continue;
+          if (colOf(i) < N - 1 && trial[i + 1] && trial[i + 1].v === trial[i].v) conf++;
+          if (rowOf(i) < N - 1 && trial[i + N] && trial[i + N].v === trial[i].v) conf++;
+        }
+        if (conf < bestConf) { bestConf = conf; best = trial; if (conf === 0) break; }
+      }
+      best.forEach((c, i) => { board[i] = c; });
+      selected = tiles.length;
+      res.detail = `重排 ${tiles.length} 格，相鄰同值衝突 ${bestConf} 處`;
+      break;
+    }
+  }
+  const pairs = res.changes.slice(0, 5).map(c => `${c.from}→${c.to}`).join('、') + (res.changes.length > 5 ? '…' : '');
+  if (sk.kind === 'clear') res.detail = `清除 ${res.cleared.length} 格（數值 1～3）`;
+  else if (sk.kind === 'scramble') { /* detail already set */ }
+  else if (sk.kind === 'avg3') res.detail = `${prefix}區內統一為平均數值，${res.changes.length} 格改變、${res.added.length} 格填入`;
+  else if (!res.changes.length) res.detail = `${prefix}${selected} 格被選中，但數值未改變`;
+  else res.detail = `${prefix}${selected} 格被選中，${res.changes.length} 格改變（${pairs}）`;
+  return res;
+}
+
+/* =====================================================================
+   遊戲狀態
+   state: playing ⇄ paused / shop → ending → over
+   ===================================================================== */
+let G = null;
+const V = { p: null, a: null };
+const cache = {};
+
+function newSide(rng) { return { board: new Array(CELLS).fill(null), score: 0, thr: 0, tokens: 0, earned: 0, spent: 0, moves: 0, used: 0, usedUp: 0, usedDown: 0, usedIds: new Set(), pending: [], offer: null, rng, last: '' }; }
+const newId = () => G.nid++;
+
+function startGame() {
+  teardownGame();
+  const base = (Math.random() * 0x100000000) >>> 0;
+  G = {
+    state: 'playing', time: 0, diff: settings.diff, nid: 1, hist: [], lead: null, revT: -99, endT: 0, result: null, reason: '',
+    s: { p: newSide(makeRng(base ^ 0x9e3779b9)), a: newSide(makeRng(base ^ 0x85ebca6b)) },
+    rngAI: makeRng(base ^ 0xc2b2ae35), scratch: makeRng(base ^ 0x27d4eb2f), aiT: 1.2, swapT: SWAP_SEC
+  };
+  const all = Array.from({ length: CELLS }, (_, i) => i);
+  ['p', 'a'].forEach(side => { G.s[side].rng.sample(all, 2).forEach(i => { G.s[side].board[i] = { id: newId(), v: 1 }; }); });   // 開局各兩個「1」
+  show('game');
+  renderBoard('p'); renderBoard('a'); hud();
+  say('系統', '開始！先合成出「11」者獲勝。滑動或使用方向鍵操作下方棋盤。', 'sys');
+}
+function teardownGame() {
+  G = null; clearVTimers();
+  ['p', 'a'].forEach(s => { if (V[s]) { V[s].tiles.clear(); V[s].layer.innerHTML = ''; } });
+  Object.keys(cache).forEach(k => delete cache[k]);
+  FX.clear(); hideOverlays();
+  $('msg').textContent = ''; $('banner').classList.remove('show');
+}
+function hideOverlays() { ['ov-pause', 'ov-shop', 'ov-result'].forEach(id => { $(id).hidden = true; }); $('scr-game').inert = false; }
+function syncInert() { $('scr-game').inert = !($('ov-pause').hidden && $('ov-shop').hidden && $('ov-result').hidden); }
+
+/* ---------- 渲染棋盤（DOM 方塊 + 滑動動畫） ---------- */
+const animOK = () => !settings.rm;
+function setPos(el, i) { el._i = i; el.style.setProperty('--r', rowOf(i)); el.style.setProperty('--c', colOf(i)); }
+function renderBoard(side, fx = {}) {
+  if (!G) return; const v = V[side], b = G.s[side].board, seen = new Set();
+  for (let i = 0; i < CELLS; i++) {
+    const c = b[i]; if (!c) continue; seen.add(c.id);
+    let el = v.tiles.get(c.id);
+    if (!el) { el = document.createElement('div'); el.appendChild(document.createElement('span')); el.className = 'tile'; v.layer.appendChild(el); v.tiles.set(c.id, el); }
+    setPos(el, i);
+    if (el._v !== c.v) {
+      if (el._v != null) el.classList.remove('v' + Math.max(1, Math.min(11, el._v)));
+      const vc = Math.max(1, Math.min(11, c.v));
+      el.classList.add('v' + vc); el._v = c.v; el.firstChild.textContent = c.v;
+    }
+    if (fx.spawn && fx.spawn.has(c.id)) el.classList.add('spawn');
+    if (fx.merged && fx.merged.has(c.id)) el.classList.add('merged');
+  }
+  for (const [id, el] of v.tiles) {
+    if (seen.has(id)) continue; v.tiles.delete(id);
+    const to = fx.ghosts && fx.ghosts.get(id);
+    if (to !== undefined && animOK()) { setPos(el, to); el.classList.add('ghost'); vTimeout(() => el.remove(), 140); }
+    else if (!fx.ghosts && animOK()) { el.classList.add('vanish'); vTimeout(() => el.remove(), 220); }
+    else el.remove();
+  }
+  v.board.setAttribute('aria-label', `${side === 'p' ? '我方' : 'AI'}棋盤，最高 ${maxVal(b)}，總分 ${G.s[side].score}`);
+}
+function flashTile(side, id, cls) {
+  const el = V[side].tiles.get(id); if (!el) return;
+  restartAnim(el, cls);
+  if (settings.rm) vTimeout(() => el.classList.remove(cls), 900);
+}
+function cellCenter(side, i) {
+  const r = V[side].board.getBoundingClientRect();
+  return { x: r.left + r.width * (GP + colOf(i) * (CS + GP) + CS / 2) / 100, y: r.top + r.height * (GP + rowOf(i) * (CS + GP) + CS / 2) / 100 };
+}
+function rectCenter(el) { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+function shakeBoard(side) { if (settings.rm) return; restartAnim(V[side].board, 'shake'); }
+
+/* ---------- 訊息 / HUD ---------- */
+function say(tag, text, tone) {
+  const el = $('msg'); el.textContent = '';
+  const t = document.createElement('span'); t.className = 'tag'; t.textContent = tag;
+  const b = document.createElement('span'); b.textContent = text; el.append(t, b); restartAnim(el, 'pop');
+  if (G) { G.hist.push(`${fmtTime(G.time)} ${tag}：${text}`); if (G.hist.length > 40) G.hist.shift(); }
+}
+let bannerT = 0;
+function banner(text, cls) {
+  const el = $('banner'); el.textContent = text; el.className = 'banner ' + (cls || ''); void el.offsetWidth; el.classList.add('show');
+  clearTimeout(bannerT); vTimers.delete(bannerT); bannerT = vTimeout(() => el.classList.remove('show'), 1500);
+}
+function setT(id, txt) { if (cache[id] === txt) return; cache[id] = txt; $(id).textContent = txt; }
+function setCls(id, cls, on_) { const k = id + '|' + cls; if (cache[k] === on_) return; cache[k] = on_; $(id).classList.toggle(cls, on_); }
+function pendText(s) { if (!s.pending.length) return null; const left = Math.max(0, s.pending[0].left); return `⏳填格${s.pending.length > 1 ? '×' + s.pending.length : ''} ${Math.ceil(left)}秒`; }
+function hud() {
+  if (!G) return;
+  const mp = maxVal(G.s.p.board), ma = maxVal(G.s.a.board);
+  ['p', 'a'].forEach(side => {
+    const s = G.s[side], mx = side === 'p' ? mp : ma, ox = side === 'p' ? ma : mp;
+    setT('sc-' + side, s.score); setT('tk-' + side, s.tokens); setT('mx-' + side, mx);
+    let who = side === 'p' ? '你' : `AI·${AI_CFG[G.diff].name}`;
+    if (s.last) who += ' ' + s.last;
+    if (mx > ox) who += ' ▲領先';
+    if (!hasMove(s.board)) who += ' 🔒無法移動';
+    setT('who-' + side, who);
+    const pt = pendText(s), name = side === 'p' ? '你' : 'AI';
+    setT('st-' + side, pt ? `${name} ${pt}` : `${name} 技能就緒`);
+    setCls('st-' + side, 'pend', !!pt);
+    setCls('st-' + side, 'warn', !!pt && s.pending[0].left <= 5 && G.state === 'playing');
+  });
+  const p = G.s.p;
+  setT('shop-btn', `🛒 商店 🪙${p.tokens}`);
+  if (G.state === 'playing' || G.state === 'paused' || G.state === 'shop') {
+    const left = Math.max(0, Math.ceil(G.swapT));
+    setT('swap-sec', String(left));
+  }
+}
+function tokenFlash(side, got) {
+  const el = $('gain-' + side); el.textContent = `+${got}🪙`; restartAnim(el, 'show');
+  if (settings.rm) vTimeout(() => el.classList.remove('show'), 1500);
+  if (FX.ok) { const c = rectCenter(el.parentElement); FX.burst(c.x, c.y, { n: 8, speed: [60, 150], colors: ['#ffc83d', '#ffffff'], shapes: [0], g: 300, life: [.35, .6] }); }
+  if (side === 'p') Sound.play('token');
+}
+
+/* ---------- 分數與代幣 ---------- */
+function addScore(side, gain) {
+  const s = G.s[side]; s.score += gain;                        // 總分：每次合成加上「合成後的數值」，只增不減
+  const th = Math.floor(s.score / SCORE_STEP); let got = 0;
+  while (s.thr < th) { s.thr++; got += s.rng.int(TOKEN_MIN, TOKEN_MAX); }   // 每跨一個 SCORE_STEP 分門檻各抽一次 7～33
+  if (got) { s.tokens += got; s.earned += got; tokenFlash(side, got); }
+}
+
+/* ---------- 移動 ---------- */
+function doMove(side, dir) {
+  const s = G.s[side], r = slide(s.board, dir, newId);
+  if (!r.moved) { if (side === 'p') { shakeBoard('p'); Sound.play('bad'); } return false; }   // 無效滑動：不生格、不計分
+  s.board = r.board; s.moves++; s.last = DIRS[dir];
+  if (r.gain > 0) addScore(side, r.gain);
+  const spawnIds = new Set(), em = emptyCells(s.board);
+  if (em.length) { const i = s.rng.pick(em), cell = { id: newId(), v: 1 }; s.board[i] = cell; spawnIds.add(cell.id); }
+  renderBoard(side, { ghosts: r.ghosts, spawn: spawnIds, merged: new Set(r.merges.map(m => m.id)) });
+  if (FX.ok) r.merges.slice(0, 6).forEach(m => { const c = cellCenter(side, m.idx); const bg = TILE_BG[Math.max(1, Math.min(11, m.v))] || '#ffc700'; FX.burst(c.x, c.y, { n: 5 + Math.min(m.v, 15), speed: [50, 150], colors: [bg, '#ffffff', TILE_BG[Math.min(11, m.v + 1)] || bg], life: [.3, .55], size: [5, 9] }); if (m.v >= 7) FX.ring(c.x, c.y, bg, 90, .45); });
+  if (side === 'p') { const top = r.merges.reduce((a, m) => Math.max(a, m.v), 0); top ? Sound.play('merge', top) : Sound.play('move'); }
+  afterEvent();
+  return true;
+}
+function playerMove(dir) { if (G && G.state === 'playing') doMove('p', dir); }
+
+/* ---------- 勝負判定 ---------- */
+function checkLead() {
+  const mp = maxVal(G.s.p.board), ma = maxVal(G.s.a.board), L = mp > ma ? 'p' : ma > mp ? 'a' : null;
+  if (!L) return;
+  if (G.lead && G.lead !== L && Math.max(mp, ma) >= 5 && G.time - G.revT > 4) {          // 逆轉：最高數值領先方改變
+    G.revT = G.time; const who = L === 'p' ? '你' : 'AI';
+    banner(`🔄 逆轉！${who} 以最高格 ${Math.max(mp, ma)} 反超`, 'rev'); say('逆轉', `${who} 的最高格 ${Math.max(mp, ma)} 超過對手的 ${Math.min(mp, ma)}！`, 'rev'); Sound.play('rev');
+    if (FX.ok) { const c = rectCenter(V[L].board); FX.ring(c.x, c.y, '#ffc83d', 260, .7); FX.burst(c.x, c.y, { n: 30, speed: [120, 320], g: 200, life: [.5, 1] }); }
+  }
+  G.lead = L;
+}
+function anyAffordable(side) { return SKILLS.some(sk => canCast(side, sk).ok); }
+function canAct(side) { const s = G.s[side]; return hasMove(s.board) || s.pending.length > 0 || anyAffordable(side); }
+function hasEleven(b) { return b.some(c => c && c.v === WIN_V); }
+function checkEnd() {
+  if (!G || G.state !== 'playing') return true;
+  const pw = hasEleven(G.s.p.board), aw = hasEleven(G.s.a.board);
+  if (pw || aw) { finish(pw && aw ? 'draw' : pw ? 'win' : 'lose', 'reach'); return true; }       // 雙方同時 11 → 平手
+  if (!canAct('p') && !canAct('a')) {                                                              // 僵局裁定
+    const mp = maxVal(G.s.p.board), ma = maxVal(G.s.a.board);
+    let r = mp > ma ? 'win' : mp < ma ? 'lose' : G.s.p.score > G.s.a.score ? 'win' : G.s.p.score < G.s.a.score ? 'lose' : 'draw';
+    finish(r, 'stalemate'); return true;
+  }
+  return false;
+}
+function afterEvent() { if (!G) return; checkLead(); if (checkEnd()) return; hud(); }
+function finish(result, reason) {
+  if (!G || G.state === 'ending' || G.state === 'over') return;
+  G.state = 'ending'; G.result = result; G.reason = reason; G.endT = settings.rm ? 0.4 : 1.1; hud();
+  Sound.play(result === 'win' ? 'win' : result === 'lose' ? 'lose' : 'draw');
+  if (FX.ok) {
+    FX.confetti(result === 'win' ? 3.6 : 2.4, result);
+    ['p', 'a'].forEach(s => { if (hasEleven(G.s[s].board)) { const c = rectCenter(V[s].board); FX.ring(c.x, c.y, '#ffc83d', 300, .8); FX.burst(c.x, c.y, { n: 36, speed: [120, 360], g: 260, life: [.6, 1.2] }); } });
+  }
+}
+function showResult() {
+  G.state = 'over'; const r = G.result, p = G.s.p, a = G.s.a;
+  const map = { win: ['🏆', '勝利！'], lose: ['😵', '落敗…'], draw: ['🤝', '平手'] };
+  $('res-emoji').textContent = map[r][0]; $('res-t').textContent = map[r][1];
+  $('res-why').textContent = G.reason === 'reach'
+    ? (r === 'draw' ? '雙方同時做出「11」，判定平手。' : r === 'win' ? '你率先做出「11」！' : 'AI 率先做出「11」。')
+    : `雙方皆無法再行動（僵局），依「最高數值 → 總分」裁定${r === 'draw' ? '：兩者相同，平手' : ''}。`;
+  const row = (n, x, y) => `<tr><td>${n}</td><td>${x}</td><td>${y}</td></tr>`;
+  $('res-table').innerHTML = `<tr><th></th><th>你</th><th>AI·${AI_CFG[G.diff].name}</th></tr>` +
+    row('最高數值', maxVal(p.board), maxVal(a.board)) + row('總分', p.score, a.score) + row('有效移動', p.moves, a.moves) +
+    row('使用技術・增', p.usedUp, a.usedUp) + row('使用技術・減', p.usedDown, a.usedDown) +
+    row('累計獲得代幣', p.earned, a.earned) + row('花費代幣', p.spent, a.spent);
+  $('res-time').textContent = fmtTime(G.time);
+  $('ov-result').hidden = false; syncInert(); auditFonts(); $('again-btn').focus();
+}
+
+/* =====================================================================
+   技術：合法性檢查與施放（玩家與 AI 共用同一套規則）
+   ===================================================================== */
+function canCast(side, sk, o = {}) {
+  const me = G.s[side], foe = G.s[other(side)];
+  if (me.usedIds.has(sk.id)) return { ok: false, reason: '本局已使用過此技術' };
+  if (me.tokens < sk.price) return { ok: false, reason: `代幣不足（還差 ${sk.price - me.tokens}）` };
+  const tb = sk.cat === 'up' ? me.board : foe.board, tw = sk.cat === 'up' ? '我方' : '對方';
+  const some = fn => tb.some(c => c && fn(c.v));
+  switch (sk.kind) {
+    case 'delay':
+      if (me.pending.length >= MAX_PENDING) return { ok: false, reason: `已有 ${MAX_PENDING} 個填格計時進行中` };
+      if (!emptyCells(me.board).length) return { ok: false, reason: '我方目前沒有空格' };
+      break;
+    case 'avg3': if (!some(() => true)) return { ok: false, reason: '我方沒有非空格' }; break;
+    case 'scramble': {
+      let n = 0; tb.forEach(c => { if (c) n++; });
+      if (n < 2) return { ok: false, reason: '對方非空格不足 2 個' };
+      break;
+    }
+    case 'conv': if (!some(v => v === sk.from)) return { ok: false, reason: `${tw}場上沒有數值「${sk.from}」的格子` }; break;
+    case 'clear': if (!some(v => v <= 3)) return { ok: false, reason: '對方場上沒有數值 1～3 的格子' }; break;
+    default:
+      if (sk.cat === 'up') { if (!some(() => true)) return { ok: false, reason: '我方沒有可升級的非空格' }; }
+      else if (!some(v => v >= 2)) return { ok: false, reason: '對方沒有數值 ≥2 的格子可降低' };
+  }
+  return { ok: true, reason: '' };
+}
+function castSkill(side, sk) {
+  const me = G.s[side], fs = other(side), tSide = sk.cat === 'up' ? side : fs, tgt = G.s[tSide];
+  const who = side === 'p' ? '你' : 'AI', tw = tSide === 'p' ? '你' : 'AI', up = sk.cat === 'up';
+  me.tokens -= sk.price; me.spent += sk.price; me.used++; me.usedIds.add(sk.id);
+  if (up) me.usedUp++; else me.usedDown++;
+  const tag = up ? `${who}・增` : `${who}➜${tw}・減`;
+  if (sk.kind === 'delay') {
+    me.pending.push({ left: DELAY_SEC });
+    say(tag, `「${sk.name}」施放：${DELAY_SEC} 秒後填滿${who}方所有空格（目前 ${me.pending.length} 個計時）`, 'up');
+    banner(`${who} 施放「${sk.name}」⏳ ${DELAY_SEC} 秒`, 'up'); Sound.play('skillUp');
+    if (FX.ok) { const c = rectCenter(V[side].board); FX.ring(c.x, c.y, '#ff8a3d', 240, .6); }
+    afterEvent(); return;
+  }
+  const res = resolveSkill(sk, tgt.board, me.rng, newId);
+  const ids = new Set(res.added.map(a => a.id));
+  renderBoard(tSide, { spawn: ids });
+  res.changes.forEach(c => flashTile(tSide, c.id, up ? 'hitup' : 'hitdown'));
+  say(tag, `「${sk.name}」${res.success ? '成功' : '失敗'}：${res.detail}`, up ? 'up' : 'down');
+  banner(`${who} 使用「${sk.name}」${res.success ? (up ? ' ▲成功' : ' ▼成功') : ' ✕失敗'}`, res.success ? (up ? 'up' : 'down') : '');
+  Sound.play(res.success ? (up ? 'skillUp' : 'skillDown') : 'bad');
+  fxSkill(side, tSide, sk, res);
+  afterEvent();
+}
+function fxSkill(side, tSide, sk, res) {
+  if (!FX.ok) return;
+  const up = sk.cat === 'up', pal = up ? ['#2bc48a', '#ffd23f', '#7be0b5', '#ffffff'] : ['#ff5d8f', '#8c5cf0', '#2f9bff', '#ff8a3d'];
+  const from = rectCenter(V[side].hdr), bc = rectCenter(V[tSide].board);
+  FX.beam(from, bc, pal[0], settings.rm ? 0.18 : 0.42, () => {
+    if (!res.success) { FX.burst(bc.x, bc.y, { n: 16, speed: [40, 140], colors: ['#9aa5d1', '#ffffff'], g: 120, life: [.3, .6] }); return; }
+    FX.ring(bc.x, bc.y, pal[1], 230, .55);
+    const cells = [...res.changes, ...res.cleared, ...res.added].slice(0, 12).map(c => c.idx);
+    cells.forEach(i => {
+      const p = cellCenter(tSide, i);
+      FX.burst(p.x, p.y, { n: 9, speed: [60, 190], angle: up ? [-Math.PI * .95, -Math.PI * .05] : [Math.PI * .05, Math.PI * .95], colors: pal, g: up ? -60 : 480, life: [.35, .7] });
+    });
+  });
+}
+function fireFill(side) {
+  const s = G.s[side], em = emptyCells(s.board), ids = new Set(), who = side === 'p' ? '你' : 'AI';
+  em.forEach(i => { const c = { id: newId(), v: 1 }; s.board[i] = c; ids.add(c.id); });
+  renderBoard(side, { spawn: ids });
+  say(`${who}・延時`, `${who}方「延時填滿」發動：填入 ${em.length} 個「1」${em.length ? '' : '（沒有空格，無事發生）'}`, 'up');
+  banner(`⏳ ${who} 的延時填滿發動！+${em.length} 格`, 'up'); Sound.play('skillUp');
+  if (FX.ok) { const c = rectCenter(V[side].board); FX.ring(c.x, c.y, '#ff8a3d', 260, .6); em.slice(0, 14).forEach(i => { const p = cellCenter(side, i); FX.burst(p.x, p.y, { n: 4, speed: [40, 120], colors: ['#fff1a8', '#ffb84d'], life: [.3, .5] }); }); }
+  afterEvent();
+}
+
+/* =====================================================================
+   AI（與玩家同規則：只讀公開棋盤；技術購買受相同代幣／每局一次／合法目標限制）
+   ===================================================================== */
+const progress = b => { let s = 0; for (const c of b) if (c) s += Math.pow(2, c.v); return s; };
+function evalBoard(b) {
+  let empt = 0, mx = 0, smooth = 0, prog = 0, mxIdx = -1;
+  for (let i = 0; i < CELLS; i++) {
+    const c = b[i]; if (!c) { empt++; continue; }
+    if (c.v > mx) { mx = c.v; mxIdx = i; }
+    prog += Math.pow(3, c.v);
+    if (colOf(i) < N - 1 && b[i + 1]) smooth -= Math.abs(c.v - b[i + 1].v);
+    if (rowOf(i) < N - 1 && b[i + N]) smooth -= Math.abs(c.v - b[i + N].v);
+  }
+  const corner = [0, 4, 20, 24].includes(mxIdx) ? mx * 30 : 0;
+  return empt * 40 + mx * mx * 8 + smooth * 6 + corner + prog * 0.01 + (mx === WIN_V ? 1e6 : 0);
+}
+function aiChooseMove(cfg) {
+  const b = G.s.a.board, dummy = () => -1, valid = []; let best = null, bestSc = -Infinity;
+  for (const d of Object.keys(DIRS)) {
+    const r = slide(b, d, dummy); if (!r.moved) continue; valid.push(d);
+    let sc = r.gain * 25 + evalBoard(r.board);
+    if (cfg.depth >= 2) { let b2 = 0; for (const d2 of Object.keys(DIRS)) { const r2 = slide(r.board, d2, dummy); if (r2.moved) b2 = Math.max(b2, r2.gain * 25 + evalBoard(r2.board) * 0.5); } sc += 0.6 * b2; }
+    if (sc > bestSc) { bestSc = sc; best = d; }
+  }
+  if (!valid.length) return null;
+  if (G.rngAI() < cfg.randomRate) return G.rngAI.pick(valid);
+  return best;
+}
+function aiSkillUtility(sk) {
+  const me = G.s.a, foe = G.s.p, up = sk.cat === 'up', tb = up ? me.board : foe.board, before = progress(tb);
+  const samples = (sk.chance < 1 || sk.kind === 'line' || sk.kind === 'n' || sk.kind === 'max') ? 8 : 1;
+  let gain = 0, unlock = 0;
+  for (let k = 0; k < samples; k++) {
+    const b = cloneBoard(tb); resolveSkill(sk, b, G.scratch, () => -1);
+    gain += up ? progress(b) - before : before - progress(b);
+    if (up && !hasMove(me.board) && hasMove(b)) unlock++;
+    if (!up && b.some(c => c && c.v === WIN_V)) gain += 0;
+  }
+  return { gain: gain / samples, unlock: unlock / samples };
+}
+function aiTrySkill(cfg) {
+  const me = G.s.a; if (me.tokens < 20) return false;
+  const locked = !hasMove(me.board); let best = null, bestU = -Infinity;
+  for (const sk of SKILLS) {
+    if (!canCast('a', sk).ok) continue;
+    if (sk.kind === 'delay') {                                       // 公開規則：僅困難 AI、空格 ≥12 且無進行中計時時才會買
+      if (G.diff === 'hard' && emptyCells(me.board).length >= 12 && !me.pending.length && !locked) { if (bestU < 1e-3) { best = sk; bestU = 1e-3; } }
+      continue;
+    }
+    const e = aiSkillUtility(sk); let u = e.gain / sk.price;
+    if (locked) u += e.unlock * 1000;
+    if (u > bestU) { bestU = u; best = sk; }
+  }
+  if (!best) return false;
+  if (locked && bestU >= 500) { castSkill('a', best); return true; }                // 卡死時優先買能脫困的技術
+  if (best.kind === 'delay') { castSkill('a', best); return true; }
+  if (bestU >= cfg.thr && G.rngAI() < cfg.buyChance) { castSkill('a', best); return true; }
+  if (locked && bestU > 0) { castSkill('a', best); return true; }
+  return false;
+}
+function aiAct() {
+  const cfg = AI_CFG[G.diff];
+  if (aiTrySkill(cfg)) return;                                       // 購買技術算一次行動
+  const d = aiChooseMove(cfg); if (d) doMove('a', d);
+}
+
+/* =====================================================================
+   主更新（唯一的遊戲時鐘；暫停／商店時 state 不是 playing → 一切停止）
+   ===================================================================== */
+function swapHiLo(side) {
+  const b = G.s[side].board;
+  let hi = -Infinity, lo = Infinity, hiIdx = [], loIdx = [];
+  for (let i = 0; i < CELLS; i++) {
+    const c = b[i]; if (!c) continue;
+    if (c.v > hi) { hi = c.v; hiIdx = [i]; }
+    else if (c.v === hi) hiIdx.push(i);
+    if (c.v < lo) { lo = c.v; loIdx = [i]; }
+    else if (c.v === lo) loIdx.push(i);
+  }
+  if (!hiIdx.length || hi === lo) return false;
+  const iH = G.s[side].rng.pick(hiIdx), iL = G.s[side].rng.pick(loIdx);
+  if (iH === iL) return false;
+  const tmp = b[iH]; b[iH] = b[iL]; b[iL] = tmp;
+  return true;
+}
+function doGlobalSwap() {
+  const okP = swapHiLo('p'), okA = swapHiLo('a');
+  if (okP) renderBoard('p');
+  if (okA) renderBoard('a');
+  ['p', 'a'].forEach(side => {
+    G.s[side].tokens += SWAP_TOKEN;
+    G.s[side].earned += SWAP_TOKEN;
+    tokenFlash(side, SWAP_TOKEN);
+  });
+  say('系統', `定時換位：雙方最高格與最低格交換位置，並各獲得 ${SWAP_TOKEN} 代幣`, 'sys');
+  const hud = $('swap-hud');
+  if (hud) {
+    setT('swap-sec', `+${SWAP_TOKEN}`);
+    hud.classList.remove('flash'); void hud.offsetWidth; hud.classList.add('flash');
+    vTimeout(() => { hud.classList.remove('flash'); if (G) setT('swap-sec', String(Math.max(0, Math.ceil(G.swapT)))); }, 1600);
+  }
+  Sound.play('rev');
+  if (FX.ok) {
+    ['p', 'a'].forEach(s => {
+      const c = rectCenter(V[s].board);
+      FX.ring(c.x, c.y, '#8c5cf0', 220, .5);
+    });
+  }
+  afterEvent();
+}
+function update(dt) {
+  const g = G; if (!g) return;
+  if (g.state === 'ending') { g.endT -= dt; if (g.endT <= 0) showResult(); return; }
+  if (g.state !== 'playing') return;
+  g.time += dt;
+  for (const side of ['p', 'a']) {
+    const s = g.s[side];
+    s.pending.forEach(p => { p.left -= dt; });
+    while (s.pending.length && s.pending[0].left <= 0) { s.pending.shift(); fireFill(side); if (g.state !== 'playing') return; }
+  }
+  g.swapT -= dt;
+  if (g.swapT <= 0) { g.swapT += SWAP_SEC; doGlobalSwap(); if (g.state !== 'playing') return; }
+  g.aiT -= dt;
+  if (g.aiT <= 0) { g.aiT = AI_CFG[g.diff].interval; aiAct(); }
+}
+
+/* =====================================================================
+   暫停 / 商店 / 流程
+   ===================================================================== */
+let lastFocus = null;
+function openPause() {
+  if (!G || G.state !== 'playing') return;
+  G.state = 'paused'; lastFocus = document.activeElement;
+  qsa('[data-confirm]').forEach(b => { if (b.dataset.armed === '1') { b.dataset.armed = '0'; b.textContent = b.dataset.label; } });
+  $('ov-pause').hidden = false; syncInert(); auditFonts(); $('resume-btn').focus();
+}
+function resume() { if (!G || G.state !== 'paused') return; G.state = 'playing'; $('ov-pause').hidden = true; syncInert(); if (lastFocus && lastFocus.focus) try { lastFocus.focus(); } catch (e) { /* ignore */ } }
+let shopSel = null;
+function availableSkills(side) {
+  return SKILLS.filter(sk => !G.s[side].usedIds.has(sk.id));
+}
+function rollShopOffer(side) {
+  const pool = availableSkills(side);
+  const rng = G.s[side].rng;
+  if (!pool.length) return [];
+  return rng.sample(pool, Math.min(3, pool.length));
+}
+function openShop() {
+  if (!G || G.state !== 'playing') return;
+  G.state = 'shop'; lastFocus = document.activeElement; shopSel = null;
+  if (!G.s.p.offer || !G.s.p.offer.length) G.s.p.offer = rollShopOffer('p');
+  renderShop();
+  $('ov-shop').hidden = false; syncInert(); auditFonts();
+}
+function closeShop() { if (!G || G.state !== 'shop') return; G.state = 'playing'; $('ov-shop').hidden = true; syncInert(); if (lastFocus && lastFocus.focus) try { lastFocus.focus(); } catch (e) { /* ignore */ } }
+function refreshShopOffer() {
+  if (!G || G.state !== 'shop') return;
+  const me = G.s.p;
+  if (me.tokens < SHOP_REFRESH_COST) { toast(`代幣不足（刷新需 ${SHOP_REFRESH_COST}）`); return; }
+  const pool = availableSkills('p');
+  if (!pool.length) { toast('本局已無可購買技術'); return; }
+  me.tokens -= SHOP_REFRESH_COST; me.spent += SHOP_REFRESH_COST;
+  me.offer = rollShopOffer('p'); shopSel = null;
+  renderShop(); Sound.play('token');
+  say('商店', `花費 ${SHOP_REFRESH_COST} 代幣刷新技術清單`, 'sys');
+}
+function renderShop() {
+  const list = $('shop-list'), st = list.scrollTop; list.innerHTML = '';
+  const me = G.s.p;
+  $('shop-tk').textContent = me.tokens;
+  const offer = me.offer || [];
+  if (!offer.length) {
+    const empty = document.createElement('div');
+    empty.className = 'note'; empty.textContent = '本局已無可購買技術（每項技術每局僅一次）。';
+    list.appendChild(empty);
+  } else {
+    offer.forEach(sk => {
+      const chk = canCast('p', sk), btn = document.createElement('button');
+      btn.type = 'button'; btn.className = `skill ${sk.cat}${shopSel === sk.id ? ' sel' : ''}${chk.ok ? '' : ' dis'}`;
+      btn.dataset.act = 'shop-pick'; btn.dataset.id = sk.id; btn.setAttribute('role', 'option'); btn.setAttribute('aria-selected', String(shopSel === sk.id));
+      btn.innerHTML = `<div class="sk-top"><span class="sk-name">${sk.name}</span><span class="price">🪙 ${sk.price}</span></div>
+        <div class="sk-sum">${sk.eff}</div>
+        <div class="sk-state ${chk.ok ? 'good' : 'bad'}">${chk.ok ? '✔ 可購買' : '✖ 不可購買：' + chk.reason}</div>` +
+        (shopSel === sk.id ? `<div class="kv"><b>類別</b>${sk.cat === 'up' ? '增・強化我方' : '減・削弱對方'}</div><div class="kv"><b>目標</b>${sk.cat === 'up' ? '我方棋盤' : '對方棋盤'}</div><div class="kv"><b>機率</b>${sk.chance < 1 ? pctText(sk.chance) + '（失敗仍扣代幣）' : '100%（必定成功）'}</div>` : '');
+      list.appendChild(btn);
+    });
+  }
+  list.scrollTop = st;
+  const buy = $('buy-btn'), sel = $('shop-sel'), ref = $('refresh-btn');
+  const canRef = me.tokens >= SHOP_REFRESH_COST && availableSkills('p').length > 0;
+  if (ref) { ref.disabled = !canRef; ref.textContent = `刷新 🪙${SHOP_REFRESH_COST}`; }
+  if (!shopSel) { sel.textContent = offer.length ? '請點選一項技術查看詳情，再按「確認購買」。' : '沒有可選技術。'; buy.disabled = true; buy.textContent = '確認購買'; }
+  else {
+    const sk = SK[shopSel], chk = canCast('p', sk);
+    sel.textContent = `已選「${sk.name}」🪙${sk.price}｜${chk.ok ? '可購買，確認後立即施放（本局僅此一次）' : '不可購買：' + chk.reason}`;
+    buy.disabled = !chk.ok; buy.textContent = `確認購買（🪙${sk.price}）`;
+  }
+}
+function buySelected() {
+  if (!G || G.state !== 'shop' || !shopSel) return;
+  const sk = SK[shopSel], chk = canCast('p', sk);
+  if (!chk.ok) { toast(chk.reason); renderShop(); return; }
+  G.s.p.offer = null;
+  closeShop(); castSkill('p', sk);
+}
+function restartGame() { startGame(); }
+function quitToMenu() { teardownGame(); show('menu'); }
+
+/* =====================================================================
+   畫面切換 / 提示 / 全螢幕
+   ===================================================================== */
+function show(name) {
+  qsa('.screen').forEach(el => el.classList.toggle('on', el.id === 'scr-' + name));
+  curScreen = name; const el = $('scr-' + name); const sc = el.querySelector('.scroll'); if (sc) sc.scrollTop = 0;
+  auditFonts();
+}
+let curScreen = 'menu', toastT = 0;
+function toast(msg, ms = 3200) {
+  const t = $('toast'); t.firstChild.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms);
+}
+function tryFullscreen() {
+  // 必須在使用者手勢（點擊）的同一個呼叫堆疊中同步呼叫
+  const el = document.documentElement, fn = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+  if (document.fullscreenElement || document.webkitFullscreenElement) return;
+  if (!fn) { vTimeout(() => toast('此瀏覽器不支援全螢幕（iPhone 可用「加入主畫面」），仍可正常遊玩。', 4200), 300); return; }
+  try {
+    const p = fn.call(el, { navigationUI: 'hide' });
+    if (p && p.catch) p.catch(() => toast('瀏覽器未允許全螢幕，仍可正常遊玩。', 3600));
+  } catch (e) { toast('無法進入全螢幕，仍可正常遊玩。', 3600); }
+}
+function fitViewport() {
+  const h = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+  document.documentElement.style.setProperty('--app-h', Math.round(Math.max(h, window.innerHeight * 0.5)) + 'px');
+  FX.resize();
+}
+
+/* =====================================================================
+   設定同步
+   ===================================================================== */
+function applySettings(save = true) {
+  document.body.classList.toggle('rm', settings.rm);
+  FX.setQuality(effQuality(), settings.rm);
+  qsa('[data-act=toggle-sound]').forEach(b => b.setAttribute('aria-pressed', String(settings.sound)));
+  qsa('[data-act=toggle-rm]').forEach(b => b.setAttribute('aria-pressed', String(settings.rm)));
+  qsa('[data-sync=sound]').forEach(s => { s.textContent = (s.closest('#ov-pause') ? '音效：' : '音效：') + (settings.sound ? '開' : '關'); });
+  qsa('[data-sync=rm]').forEach(s => { s.textContent = (s.closest('#ov-pause') ? '減少動態：' : '減少動態效果：') + (settings.rm ? '開' : '關'); });
+  qsa('[data-act=quality]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === settings.quality)));
+  qsa('[data-act=diff]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === settings.diff)));
+  if (save) saveSettings();
+}
+
+/* =====================================================================
+   說明 / 圖鑑內容（由常數產生，確保與實際規則一致）
+   ===================================================================== */
+function buildHow() {
+  $('how-body').innerHTML = `
+  <div class="panel"><h3>🎯 勝利條件</h3><p>你和 AI 各有一個 5×5 棋盤。<b>任一方棋盤首次出現數值恰好為「${WIN_V}」即獲勝</b>；若雙方同時出現（例如同一時刻判定），為平手。技術直接造出 ${WIN_V} 也會立刻判定。數值可超過 ${WIN_V} 或低於 1，但只有恰好為 ${WIN_V} 才算勝利（例如 12、13 不算）。</p></div>
+  <div class="panel"><h3>🕹 操作</h3><ul>
+    <li>手機：在畫面上滑動（上下左右）。電腦：方向鍵或 W/A/S/D。Esc 或 P 暫停。</li>
+    <li>整盤往同一方向滑動；兩個相同數值碰撞合成為「原數值 +1」（1+1=2、10+10=${WIN_V}）。</li>
+    <li>每個格子每次滑動<b>最多參與一次合成</b>。</li>
+    <li>有效滑動後，在你方<b>隨機空格</b>新增一個「1」；無效滑動不新增、不計分。</li>
+    <li>開局雙方各在兩個不同格子放置「1」，雙方起始代幣皆為 0。</li>
+    <li>格子數值變為 <b>0 或更低</b>時，該格立即消失（變成空格）。</li></ul></div>
+  <div class="panel"><h3>⇅ 定時換位</h3><p>每 <b>${SWAP_SEC} 秒</b>（僅在對戰進行中計時；暫停／商店期間停止），雙方棋盤各自把「最高數值」的一格與「最低數值」的一格交換位置（並列時等機率擇一；若全場數值相同或不足兩種數值則不換）。同時雙方各獲得固定 <b>${SWAP_TOKEN} 代幣</b>。</p></div>
+  <div class="panel"><h3>📊 總分與代幣</h3><ul>
+    <li><b>總分</b>：每次合成，把「合成後的數值」加入該方總分（例如 3+3=4，加 4 分）。技術改變棋盤不加分。總分只增不減。</li>
+    <li>總分每跨過一個 ${SCORE_STEP} 分門檻（123、246、369…），該方獲得一次 <b>${TOKEN_MIN}～${TOKEN_MAX} 枚代幣</b>（每個整數等機率）。一次跨過多個門檻時，每個門檻各抽一次。</li></ul></div>
+  <div class="panel"><h3>🛒 商店規則</h3><ul>
+    <li>用代幣購買「技術」，購買後<b>立即施放</b>，沒有庫存。玩家與 AI 價格、效果完全相同。</li>
+    <li><b>開啟商店 = 遊戲暫停</b>：AI、延時技能倒數都會停止。每次開啟顯示隨機 <b>3 個技術（三選一，增／減混合）</b>；需先點選、再按「確認購買」，避免誤觸。</li>
+    <li><b>每項技術每局僅可使用一次</b>：購買後該技術本局不再出現；其他未使用技術仍可購買。</li>
+    <li>可花費 <b>${SHOP_REFRESH_COST} 代幣</b>刷新，重新隨機抽出 3 個尚未使用的技術。</li>
+    <li>價格：<b>增</b>類 20／55／100；<b>減</b>類 24／66／120。</li>
+    <li>機率判定失敗仍扣代幣，並會清楚顯示擲骰結果（擲 0～99，小於成功率即成功）。</li>
+    <li>隨機選格不重複；候選格不足時作用於全部候選格。選「排／列」時，只從「至少有一個非空格」的排／列中等機率挑選。最高值並列時等機率擇一。</li>
+    <li>名詞：<b>排</b>＝橫向一整行；<b>列</b>＝直向一整行。</li>
+    <li>數值可超過 ${WIN_V}；變為 0 或更低時該格消失；僅恰好為 ${WIN_V} 時獲勝。「減」類技術需對方至少有一個數值 ≥2 的格子才能購買（否則無效果）；「清掃低階」可清除 1～3 的格子。</li>
+    <li>「延時填滿」：施放後 ${DELAY_SEC} 秒，在<b>當時</b>所有空格填入「1」。可疊加（每個計時獨立），同方最多同時 ${MAX_PENDING} 個；雙方都看得到倒數。</li></ul></div>
+  <div class="panel"><h3>🔒 無法移動與僵局</h3><ul>
+    <li>棋盤全滿且無可合成時，該方「無法移動」，但仍可購買技術脫困，延時填格計時也會繼續。</li>
+    <li>若雙方都無法移動、沒有進行中的延時技術、也都買不起任何合法技術，判定為<b>僵局</b>：比最高數值，相同再比總分，仍相同則平手。</li></ul></div>
+  <div class="panel"><h3>🔄 逆轉</h3><p>「最高數值領先方」改變（且最高格 ≥5）時，會顯示「逆轉」提示（每 4 秒最多一次）。畫面上「▲領先」標示目前最高數值較高的一方。</p></div>
+  <div class="panel"><h3>🤖 AI 規則</h3><ul>
+    <li>AI 使用與你相同的棋盤規則、代幣規則與技術限制，<b>不偷看亂數、不修改棋盤、沒有隱藏加成</b>。每項技術 AI 每局也只能使用一次。</li>
+    <li>行動間隔（固定）：簡單 ${AI_CFG.easy.interval} 秒、普通 ${AI_CFG.normal.interval} 秒、困難 ${AI_CFG.hard.interval} 秒。購買技術也算一次行動。</li>
+    <li>移動評估：合成得分、空格數、最高格是否在角落、相鄰平滑度、接近 ${WIN_V} 的獎勵；困難額外多看一步。簡單 AI 有 ${pctText(AI_CFG.easy.randomRate)} 機率隨機走、普通 ${pctText(AI_CFG.normal.randomRate)}。</li>
+    <li>技術評估：對公開棋盤做模擬（使用獨立亂數），以「預期進度增量（Σ 2^數值）÷ 價格」判斷；超過門檻（簡單 ${AI_CFG.easy.thr}／普通 ${AI_CFG.normal.thr}／困難 ${AI_CFG.hard.thr}）才可能購買，購買機率簡單 ${pctText(AI_CFG.easy.buyChance)}／普通 ${pctText(AI_CFG.normal.buyChance)}／困難 100%。無法移動時會優先購買能脫困的技術。</li>
+    <li>AI 只有在「困難」且空格 ≥12、沒有進行中的計時時，才會購買「延時填滿」。</li></ul></div>
+  <div class="panel"><h3>⏸ 暫停</h3><p>暫停選單、商店開啟、切到背景分頁，都會使遊戲暫停；繼續後從原狀態接續。</p></div>`;
+}
+function buildCodex() {
+  const card = sk => `<div class="cx-card ${sk.cat}"><h4><span>${sk.name}</span><span class="price">🪙 ${sk.price}</span></h4>
+    <div class="kv"><b>類別</b>${sk.cat === 'up' ? '增' : '減'}</div>
+    <div class="kv"><b>目標</b>${sk.cat === 'up' ? '我方棋盤' : '對方棋盤'}</div>
+    <div class="kv"><b>效果</b>${sk.eff}</div></div>`;
+  const pair = (a, b) => `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">${card(SK[a])}${card(SK[b])}</div>`;
+  const single = id => `<div style="margin-bottom:8px">${card(SK[id])}</div>`;
+  const price = cat => [...new Set(SKILLS.filter(s => s.cat === cat).map(s => s.price))].sort((a, b) => a - b)
+    .map(p => `<tr><td>🪙 ${p}</td><td>${SKILLS.filter(s => s.cat === cat && s.price === p).map(s => s.name).join('、')}</td></tr>`).join('');
+  $('codex-body').innerHTML = `
+  <div class="panel"><h3>價格分級</h3>
+    <table class="t"><tr><th colspan="2">增類（我方）</th></tr>${price('up')}</table><div style="height:8px"></div>
+    <table class="t"><tr><th colspan="2">減類（對方）</th></tr>${price('down')}</table></div>
+  <div class="panel"><h3>共通公式</h3><ul>
+    <li>總分 += 合成後數值；每跨 ${SCORE_STEP} 分門檻抽 ${TOKEN_MIN}～${TOKEN_MAX} 代幣（等機率整數）。</li>
+    <li>每項技術每局僅可使用一次；商店每次顯示 3 個未使用技術（三選一）；可用 ${SHOP_REFRESH_COST} 代幣刷新。</li>
+    <li>延時填格 ${DELAY_SEC} 秒、可疊加至 ${MAX_PENDING} 個。</li>
+    <li>機率判定：擲 0～99，小於成功率（50% 或 40%）即成功；結果會在戰報顯示。</li>
+    <li>數值可超過 ${WIN_V}；變為 0 或更低時該格消失；僅恰好為 ${WIN_V} 時獲勝。</li>
+    <li>每 ${SWAP_SEC} 秒雙方各自最高格與最低格交換位置，並各獲得 ${SWAP_TOKEN} 代幣（暫停／商店期間不計時）。</li>
+    <li>AI 行動間隔：簡單 ${AI_CFG.easy.interval}s／普通 ${AI_CFG.normal.interval}s／困難 ${AI_CFG.hard.interval}s。</li></ul></div>
+  <h3>對立技術一覽</h3>
+  ${pair('u_peak','d_peak')}
+  ${pair('u_row','d_row')}
+  ${pair('u_col','d_col')}
+  ${pair('u_tri','d_tri')}
+  ${pair('u_leap','d_snipe')}
+  ${pair('u_fill','d_purge')}
+  ${pair('u_storm','d_storm')}
+  ${pair('u_tri3','d_reset')}
+  ${pair('u_avg3','d_scramble')}`;
+}
+
+/* =====================================================================
+   字級防線：任何實際字級 <16px 的文字一律拉回 16px
+   ===================================================================== */
+function auditFonts() {
+  try {
+    qsa('#app *, #err *').forEach(el => {
+      let has = el.tagName === 'INPUT';
+      if (!has) for (const n of el.childNodes) { if (n.nodeType === 3 && n.nodeValue.trim()) { has = true; break; } }
+      if (!has) return;
+      if (parseFloat(getComputedStyle(el).fontSize) < 15.99) { el.style.fontSize = '16px'; console.warn('字級低於 16px 已修正：', el); }
+    });
+  } catch (e) { /* ignore */ }
+}
+
+/* =====================================================================
+   錯誤處理
+   ===================================================================== */
+let errShown = false;
+function showError(title, msg, detail, canSkip) {
+  $('err-t').textContent = title; $('err-msg').textContent = msg; $('err-detail').textContent = detail || ''; $('err-detail').hidden = !detail;
+  $('err-skip').hidden = !canSkip; $('err').hidden = false; auditFonts(); $('err-retry').focus();
+}
+function fxFailed(e) {
+  FX.ok = false;
+  showError('特效引擎無法啟動',
+    '無法載入或啟動 WebGL／Three.js 特效。請檢查：①網路是否正常（需要連到 cdn.jsdelivr.net 或 unpkg.com）②是否被廣告／內容阻擋器擋下 ③瀏覽器是否支援 WebGL（可更新瀏覽器或關閉省電模式）。完成後按「重試」重新載入。若直接開啟檔案仍失敗，可改用本機伺服器（例如在檔案所在資料夾執行 python3 -m http.server）。也可選擇「不使用特效繼續」，核心遊戲仍可正常遊玩。',
+    String(e && e.message || e), true);
+}
+function reportError(e) {
+  console.error(e); if (errShown) return; errShown = true;
+  if (G && G.state === 'playing') openPause();
+  showError('發生未預期的錯誤', '遊戲已暫停。你可以重新載入頁面，或關閉此視窗後嘗試繼續。', String(e && e.message || e), true);
+  $('err-skip').textContent = '關閉並繼續';
+}
+
+/* =====================================================================
+   輸入與事件（全部在 init 中只綁一次）
+   ===================================================================== */
+function onClick(e) {
+  const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
+  unlockAudio(); const act = b.dataset.act; if (act !== 'shop-pick') Sound.play('ui');
+  const confirmTwice = fn => {
+    if (b.dataset.armed === '1') { b.dataset.armed = '0'; b.textContent = b.dataset.label; fn(); }
+    else { b.dataset.label = b.textContent; b.dataset.armed = '1'; b.textContent = '再按一次確認'; }
+  };
+  switch (act) {
+    case 'start': tryFullscreen(); startGame(); break;          // 全螢幕請求必須與點擊同一手勢，故先呼叫
+    case 'how': show('how'); break;
+    case 'codex': show('codex'); break;
+    case 'settings': show('settings'); break;
+    case 'menu': show('menu'); break;
+    case 'diff': settings.diff = b.dataset.v; applySettings(); break;
+    case 'quality': settings.quality = b.dataset.v; applySettings(); break;
+    case 'toggle-sound': settings.sound = !settings.sound; if (settings.sound) { Sound.unlock(); Sound.play('ui'); } applySettings(); break;
+    case 'toggle-rm': settings.rm = !settings.rm; applySettings(); break;
+    case 'pause': openPause(); break;
+    case 'resume': resume(); break;
+    case 'restart': confirmTwice(restartGame); break;
+    case 'quit': confirmTwice(quitToMenu); break;
+    case 'quit-now': quitToMenu(); break;
+    case 'again': restartGame(); break;
+    case 'shop': openShop(); break;
+    case 'shop-close': closeShop(); break;
+    case 'shop-pick': shopSel = b.dataset.id; if (G) renderShop(); auditFonts(); break;
+    case 'shop-buy': buySelected(); break;
+    case 'shop-refresh': refreshShopOffer(); break;
+  }
+}
+function bindInput() {
+  on(document, 'click', onClick);
+  // 觸控／滑鼠滑動
+  const scr = $('scr-game'); let sw = null;
+  on(scr, 'pointerdown', e => { if (G && G.state === 'playing' && !e.target.closest('button')) sw = { id: e.pointerId, x: e.clientX, y: e.clientY, done: false }; });
+  on(scr, 'pointermove', e => {
+    if (!sw || sw.id !== e.pointerId || sw.done) return;
+    const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 26) return;
+    sw.done = true; playerMove(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+  });
+  const end = () => { sw = null; };
+  on(scr, 'pointerup', end); on(scr, 'pointercancel', end);
+  on(scr, 'touchmove', e => { e.preventDefault(); }, { passive: false });   // 避免滑動時頁面跟著捲動
+  // 鍵盤
+  const map = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', a: 'left', d: 'right', w: 'up', s: 'down', A: 'left', D: 'right', W: 'up', S: 'down' };
+  on(window, 'keydown', e => {
+    if (e.target && e.target.tagName === 'INPUT') return;
+    if (G && G.state === 'playing' && map[e.key]) { e.preventDefault(); unlockAudio(); playerMove(map[e.key]); return; }
+    if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+      if (!G) return;
+      if (G.state === 'playing') openPause(); else if (G.state === 'paused') resume(); else if (G.state === 'shop') closeShop();
+    }
+  });
+  // 視窗尺寸／方向／全螢幕變更
+  let rq = 0; const rs = () => { cancelAnimationFrame(rq); rq = requestAnimationFrame(fitViewport); };
+  on(window, 'resize', rs); on(window, 'orientationchange', () => { rs(); vTimeout(rs, 300); });
+  on(document, 'fullscreenchange', rs); on(document, 'webkitfullscreenchange', rs);
+  if (window.visualViewport) on(window.visualViewport, 'resize', rs);
+  // 切到背景自動暫停
+  on(document, 'visibilitychange', () => { if (document.hidden && G && G.state === 'playing') openPause(); });
+  on(window, 'pagehide', dispose);
+  // 從 bfcache 返回時事件已解除，直接重新載入以恢復完整狀態（此監聽刻意不掛 signal）
+  window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+  // 全域錯誤
+  on(window, 'error', e => reportError(e.error || e.message));
+  on(window, 'unhandledrejection', e => reportError(e.reason));
+  on($('err-retry'), 'click', () => location.reload());
+  on($('err-skip'), 'click', () => { $('err').hidden = true; });
+}
+
+/* =====================================================================
+   主迴圈
+   ===================================================================== */
+let rafId = 0, lastTs = 0, perf = { n: 0, sum: 0 };
+function frame(ts) {
+  rafId = requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (ts - lastTs) / 1000 || 0.016); lastTs = ts;
+  try {
+    if (G) update(dt);
+    hud();
+    FX.ambient(dt, curScreen === 'menu' && !G);
+    FX.update(dt);
+    if (settings.quality === 'auto' && autoQ === 'high' && FX.ok && FX.busy()) {       // 自動降畫質
+      perf.n++; perf.sum += dt;
+      if (perf.n >= 60) { if (perf.sum / perf.n > 0.036) { autoQ = 'low'; applySettings(false); toast('偵測到效能不足，已自動降低特效畫質。'); } perf.n = 0; perf.sum = 0; }
+    }
+  } catch (e) { reportError(e); }
+}
+function dispose() {
+  cancelAnimationFrame(rafId); clearVTimers(); clearTimeout(toastT); FX.dispose(); ac.abort();
+}
+
+/* =====================================================================
+   初始化
+   ===================================================================== */
+function init() {
+  document.title = `十一星競速 v${APP_VERSION}`; $('ver-txt').textContent = APP_VERSION;
+  document.documentElement.style.setProperty('--p', GP + '%'); document.documentElement.style.setProperty('--g', GP + '%');
+  // 主選單 1～11 圖例
+  $('lg-row').innerHTML = Array.from({ length: 11 }, (_, i) => `<div class="lg v${i + 1}">${i + 1}</div>`).join('');
+  // 對戰標頭與棋盤
+  ['p', 'a'].forEach(s => {
+    $('hdr-' + s).innerHTML = `<span class="who" id="who-${s}"></span><span class="chip">分數 <b id="sc-${s}">0</b></span><span class="chip">🪙 <b id="tk-${s}">0</b><i class="gain" id="gain-${s}"></i></span><span class="chip">最高 <b id="mx-${s}">1</b></span>`;
+    const b = $('board-' + s); b.innerHTML = '';
+    for (let i = 0; i < CELLS; i++) { const d = document.createElement('div'); d.className = 'slotbg'; d.style.setProperty('--r', rowOf(i)); d.style.setProperty('--c', colOf(i)); b.appendChild(d); }
+    const layer = document.createElement('div'); layer.className = 'layer'; b.appendChild(layer);
+    V[s] = { board: b, layer, tiles: new Map(), hdr: $('hdr-' + s) };
+  });
+  buildHow(); buildCodex();
+  fitViewport(); bindInput();
+  // WebGL 特效層（失敗時顯示明確訊息，並可選擇不使用特效繼續）
+  try { FX.init($('fx'), () => toast('WebGL 內容遺失，特效已暫停。')); } catch (e) { fxFailed(e); }
+  applySettings(false); fitViewport(); auditFonts();
+  rafId = requestAnimationFrame(frame);
+  // 小螢幕橫向提示
+  if (window.innerWidth > window.innerHeight * 1.2 && window.innerHeight < 600) vTimeout(() => toast('建議使用直向畫面以獲得最佳體驗。', 4000), 600);
+}
+init();
+})();
+</script>
+</body>
+</html>
