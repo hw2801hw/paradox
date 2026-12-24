@@ -198,7 +198,7 @@ button{font-family:inherit;font-weight:800;color:inherit;border:none;cursor:poin
     <div class="panel">
       <h3>🤝 末日拯救 · 雙人組隊</h3>
       <div class="scroll" id="coopBody">
-        <div class="rule"><b>雙人規則</b><br>・共 <b>10 波</b>：第 <b>5</b> 波為「精英戰機」，第 <b>10</b> 波為「最終 Boss · 天空要塞」。<br>・<b>六選三</b>與第 5 波<b>精英獎勵 · 六選五</b>和單人相同。<br>・敵機<b>更多</b>，且血量與攻擊力皆為單人模式的 <b>7 倍</b>。兩人共享波次與敵機，隊友位置與血量即時同步。<br>・一人陣亡可由隊友繼續戰鬥，兩人皆陣亡才算失敗；撐過第 10 波即雙人勝利。</div>
+        <div class="rule"><b>雙人規則</b><br>・共 <b>10 波</b>：第 <b>5</b> 波為「精英戰機」，第 <b>10</b> 波為「最終 Boss · 天空要塞」。<br>・<b>六選三</b>與第 5 波<b>精英獎勵 · 六選五</b>和單人相同。<br>・敵機<b>更多</b>，一般敵機血量與攻擊力為單人模式的 <b>7 倍</b>，「精英戰機」為 <b>3 倍</b>，「最終 Boss · 天空要塞」為 <b>5 倍</b>。兩人共享波次與敵機，隊友位置與血量即時同步。<br>・一人陣亡可由隊友繼續戰鬥，兩人皆陣亡才算失敗；撐過第 10 波即雙人勝利。<br>・隊友陣亡後 <b>30 秒後復活</b>，全隊全場只限復活 <b>1 次</b>：任一隊友復活後，另一隊友便不能再復活。</div>
         <div id="coopSetup">
           <button class="btn gold" id="coopCreateBtn" style="width:100%">創建房間</button>
           <div class="coop-divider">或加入房間</div>
@@ -1693,8 +1693,10 @@ requestAnimationFrame(frame);
    各自判定：敵彈、自身子彈、自身技能（避免延遲造成重複扣血）。
              隊友子彈僅為視覺示意，不造成傷害。
    雙人規則：共 10 波，第 5 波精英、第 10 波最終 Boss；六選三與精英六選五不變；
-             敵機血量與攻擊力 = 單人 ×7，且約一半敵機額外增援。
+             一般敵機血量與攻擊力 = 單人 ×7，精英戰機 = 單人 ×3，最終 Boss = 單人 ×5，
+             且約一半敵機額外增援。
              一人陣亡可由隊友繼續，兩人皆陣亡才失敗；撐過第 10 波勝利。
+             隊友陣亡後 30 秒復活，全隊全場只限 1 次，任一隊友復活後另一隊友不能再復活。
    ===================================================================== */
 const firebaseConfig = {
     apiKey: "AIzaSyACjxWEkXkPUBv6xiWtVWZdsFvxeKURJ1Q",
@@ -1714,8 +1716,11 @@ try {
 } catch (e) { coopDb = null; }
 
 const COOP_MAX_WAVE = 10;
-const COOP_SCALE = 7; // 末日拯救：敵機 HP 與攻擊力 = 單人的 7 倍
-const coop = { enabled:false, isHost:false, slot:'', other:'', code:'', inGame:false, waitingPick:false, finishedWave:0, pendingWave:null, applyingRemote:false, deadSpectator:false, guestJoined:false, myPickDoneWave:-1, otherPickDoneWave:-1, lastGameOverAt:0 };
+const COOP_SCALE = 7; // 末日拯救：一般敵機 HP 與攻擊力 = 單人的 7 倍
+const COOP_ELITE_SCALE = 3; // 末日拯救：精英戰機 HP 與攻擊力 = 單人的 3 倍
+const COOP_BOSS_SCALE = 5; // 末日拯救：最終 Boss「天空要塞」 HP 與攻擊力 = 單人的 5 倍
+const coop = { enabled:false, isHost:false, slot:'', other:'', code:'', inGame:false, waitingPick:false, finishedWave:0, pendingWave:null, applyingRemote:false, deadSpectator:false, guestJoined:false, myPickDoneWave:-1, otherPickDoneWave:-1, lastGameOverAt:0, reviveUsed:false, reviveTimer:null, revivePending:false, sawP2DeadInGame:false };
+function coopScaleForType(type) { return (type === 'elite1' || type === 'elite2') ? COOP_ELITE_SCALE : (type === 'boss' ? COOP_BOSS_SCALE : COOP_SCALE); }
 const P2 = { x:270, y:760, tx:270, ty:760, hp:1234, maxhp:1234, dead:true };
 let coopTimers = { player:null, world:null, dmg:null, poll:null, totals:null, final:null };
 let coopListeners = [];
@@ -1749,6 +1754,18 @@ const coopOrigDrawPlayerSide = drawPlayerSide;
 const coopOrigPlayerDie = playerDie;
 const coopOrigResetGame = resetGame;
 const coopOrigEShot = eShot;
+const coopOrigUpdateEB = updateEB;
+const coopOrigAIElite1 = AI.elite1;
+const coopOrigAIElite2 = AI.elite2;
+const coopOrigAIBoss = AI.boss;
+// 末日拯救：eShot 倍率由當前開火的敵機決定（精英 3x / Boss 5x / 一般 7x），預設 7x
+let coopShotScale = COOP_SCALE;
+AI.elite1 = function(e, dt) { coopShotScale = COOP_ELITE_SCALE; try { return coopOrigAIElite1(e, dt); } finally { coopShotScale = COOP_SCALE; } };
+AI.elite2 = function(e, dt) { coopShotScale = COOP_ELITE_SCALE; try { return coopOrigAIElite2(e, dt); } finally { coopShotScale = COOP_SCALE; } };
+AI.boss = function(e, dt) { coopShotScale = COOP_BOSS_SCALE; try { return coopOrigAIBoss(e, dt); } finally { coopShotScale = COOP_SCALE; } };
+// 末日拯救：標記 updateEB 期間的 hitPlayer 為敵彈命中（eShot 已計過倍率，不再重複乘）
+let coopInEB = false;
+updateEB = function(dtB) { if (!coop.enabled) return coopOrigUpdateEB(dtB); coopInEB = true; try { return coopOrigUpdateEB(dtB); } finally { coopInEB = false; } };
 
 /* ---------- 小工具 ---------- */
 function coopRef(path) { try { if (!coopDb || !coop.code) return null; return coopDb.ref('rooms/' + coop.code + '/' + path); } catch (e) { return null; } }
@@ -1760,6 +1777,46 @@ function coopBroadcastWave(n, phase, isElite) { try { const r = coopRoomRef(); i
 function coopWritePickDone(finishedWave) {
   coop.myPickDoneWave = finishedWave;
   try { const r = coopRef('players/' + coop.slot); if (r) r.update({ pickDoneWave: finishedWave }); } catch (e) {}
+}
+/* ---------- 末日拯救 · 復活（全隊全場只限 1 次） ----------
+   陣亡後 30 秒復活，由 Firebase revive 節點以 transaction 搶佔唯一名額，
+   搶到才復活；搶不到（隊友已復活）則繼續陣亡。隊友復活會經 players 同步
+   令本地 P2 由 dead 變 alive，屆時亦會標記 reviveUsed 並取消自己的待復活計時。 */
+function coopClearReviveTimer() { try { if (coop.reviveTimer) clearTimeout(coop.reviveTimer); } catch (e) {} coop.reviveTimer = null; coop.revivePending = false; }
+function coopScheduleRevive() {
+  if (!coop.enabled || !coop.inGame) return;
+  if (coop.reviveUsed || coop.reviveTimer) return;
+  coop.revivePending = true;
+  coop.reviveTimer = setTimeout(function() { coop.reviveTimer = null; coop.revivePending = false; coopTryRevive(); }, 30000);
+}
+function coopDoRevive() {
+  if (!coop.enabled || !coop.inGame) return;
+  if (!P.dead) return;
+  P.dead = false; P.hp = P.maxhp; P.inv = 2; P.dyT = 0;
+  coop.deadSpectator = false;
+  if (state === 'dying' || state === 'dead') state = 'play';
+  try { updateHUD(true); } catch (e) {}
+  banner('你已復活', '復活次數已用完 · 小心戰鬥', '', 2600);
+}
+function coopTryRevive() {
+  if (!coop.enabled || !coop.inGame) return;
+  if (!P.dead || coop.reviveUsed) return;
+  if (state === 'over' || state === 'menu') return;
+  try {
+    const r = coopRef('revive');
+    if (!r || !coopDb) { coop.reviveUsed = true; coopDoRevive(); return; }
+    r.transaction(function(cur) { if (cur && cur.used) return; return { used:true, by:coop.slot, at:Date.now() }; }, function(err, committed, snap) {
+      if (err || !committed) { coop.reviveUsed = true; return; }
+      const v = snap ? snap.val() : null;
+      if (v && v.by === coop.slot) { coop.reviveUsed = true; coopDoRevive(); }
+      else coop.reviveUsed = true;
+    });
+  } catch (e) { coop.reviveUsed = true; }
+}
+function coopOnPartnerRevived() {
+  coop.reviveUsed = true;
+  coopClearReviveTimer();
+  banner('隊友已復活', '全隊復活次數已用完', '', 2600);
 }
 /* ---------- 末日拯救 · 傷害統計（雙方佔比） ----------
    之前不一致的根本原因有三個，全部在這裡修掉：
@@ -1899,6 +1956,7 @@ function coopLeaveLobby() {
   hide('coop'); show('menu');
 }
 function coopCleanupSilent() {
+  try { coopClearReviveTimer(); } catch (e) {}
   for (const k in coopTimers) { if (coopTimers[k]) { try { clearInterval(coopTimers[k]); } catch (e) {} coopTimers[k] = null; } }
   for (const l of coopListeners) { try { l.ref.off('value', l.cb); } catch (e) {} }
   coopListeners = [];
@@ -1919,7 +1977,7 @@ function coopCleanup() {
   } catch (e) {}
   coop.enabled = false; coop.inGame = false; coop.waitingPick = false; coop.pendingWave = null;
   coop.applyingRemote = false; coop.deadSpectator = false; coop.finishedWave = 0;
-  coop.guestJoined = false; coop.myPickDoneWave = -1; coop.otherPickDoneWave = -1; coop.lastGameOverAt = 0;
+  coop.guestJoined = false; coop.myPickDoneWave = -1; coop.otherPickDoneWave = -1; coop.lastGameOverAt = 0; coop.reviveUsed = false; coop.sawP2DeadInGame = false;
   P2.dead = true; P2.hp = 0; coopDmgBuf = {}; coopMissing = {}; coopLastPause = 'play'; coopResetDmg();
   coopSeenSpawnIds = {}; coopEnemyLastSeen = {};
 }
@@ -1987,7 +2045,7 @@ function coopHostStart() {
   try { audioInit(); reqFS(); } catch (e) {}
   coop.inGame = true; coop.waitingPick = false; coop.finishedWave = 0; coop.deadSpectator = false; coopLastPause = 'play';
   hide('coop'); hide('menu'); hide('result'); hide('pause'); hide('pick'); show('hud');
-  try { const rr = coopRoomRef(); if (rr) { rr.child('start').set({ at:Date.now() }); rr.child('spawns').remove(); rr.child('gameOver').remove(); rr.child('pause').remove(); rr.child('totals').remove(); rr.child('dmg').remove(); } } catch (e) {}
+  try { const rr = coopRoomRef(); if (rr) { rr.child('start').set({ at:Date.now() }); rr.child('spawns').remove(); rr.child('gameOver').remove(); rr.child('pause').remove(); rr.child('totals').remove(); rr.child('dmg').remove(); rr.child('revive').remove(); } } catch (e) {}
   coopAttachGameListeners(); coopStartLoops();
   startGame();
   try { P.x = W/2-40; P.tx = W/2-40; P2.x = W/2+40; P2.tx = W/2+40; P2.y = H-200; P2.ty = H-200; P2.hp = 1234; P2.maxhp = 1234; P2.dead = false; } catch (e) {}
@@ -2014,11 +2072,21 @@ function coopAttachGameListeners() {
     if (typeof v.y === 'number') { P2.ty = v.y; }
     if (typeof v.hp === 'number') { P2.hp = v.hp; }
     if (typeof v.maxhp === 'number') { P2.maxhp = v.maxhp; }
-    if (typeof v.dead === 'boolean') { P2.dead = v.dead; }
+    if (typeof v.dead === 'boolean') {
+      const wasDead = P2.dead;
+      P2.dead = v.dead;
+      if (coop.inGame && v.dead) coop.sawP2DeadInGame = true;
+      if (coop.inGame && wasDead && !v.dead && coop.sawP2DeadInGame && !coop.reviveUsed) { coop.sawP2DeadInGame = false; coopOnPartnerRevived(); }
+    }
     if (typeof v.pickDoneWave === 'number') {
       coop.otherPickDoneWave = v.pickDoneWave;
       if (coop.isHost && coop.pendingWave && coop.otherPickDoneWave === coop.finishedWave) coopStartPendingWave();
     }
+  });
+  const rRevive = coopRef('revive');
+  coopAddListener(rRevive, function(snap) {
+    const v = snap ? snap.val() : null;
+    if (v && v.used && v.by && v.by !== coop.slot && !coop.reviveUsed) coopOnPartnerRevived();
   });
   const rPause = coopRef('pause');
   coopAddListener(rPause, function(snap) {
@@ -2281,7 +2349,7 @@ function coopStartLoops() {
       coopLastPause = 'play';
       try { const r = coopRef('pause'); if (r) r.set({ paused:false, at:Date.now() }); } catch (e) {}
     }
-    if (P.dead && P2.dead && state !== 'over' && state !== 'dying' && state !== 'dead') {
+    if (P.dead && P2.dead && coop.reviveUsed && state !== 'over' && state !== 'dying' && state !== 'dead') {
       if (coop.isHost) { try { const r = coopRoomRef(); if (r) r.child('gameOver').set({ win:false, at:Date.now() }); } catch (e) {} }
       try { showResult(false); } catch (e) {}
     }
@@ -2335,9 +2403,10 @@ spawnEnemy = function(type, x, extra) {
   if (!coop.isHost) return { id:-1, dead:true, type:type, x:x, y:-999, r:10 };
   const e = coopOrigSpawnEnemy(type, x, extra);
   if (e) {
-    // 末日拯救：敵機血量 = 單人 × 7
-    e.hp *= COOP_SCALE;
-    e.maxhp *= COOP_SCALE;
+    // 末日拯救：敵機血量 = 單人 ×7，精英戰機 ×3，最終 Boss ×5
+    const coopHpScale = coopScaleForType(type);
+    e.hp *= coopHpScale;
+    e.maxhp *= coopHpScale;
     try {
       const r = coopRef('spawns');
       if (r) r.child(String(e.id)).set({
@@ -2442,6 +2511,7 @@ win = function() {
   try { const r = coopRoomRef(); if (r) r.child('gameOver').set({ win:true, at:Date.now() }); } catch (e) {}
 };
 showResult = function(isWin) {
+  try { coopClearReviveTimer(); } catch (e) {}
   try { coopFlushDmg(); } catch (e) {}
   const r = coopOrigShowResult(isWin);
   try {
@@ -2466,7 +2536,7 @@ showResult = function(isWin) {
 };
 resetGame = function() {
   const r = coopOrigResetGame();
-  try { if (coop.enabled) coopResetDmg(); } catch (e) {}
+  try { if (coop.enabled) { coopResetDmg(); coop.reviveUsed = false; coop.sawP2DeadInGame = false; coopClearReviveTimer(); } } catch (e) {}
   return r;
 };
 updateHUD = function(force) {
@@ -2507,16 +2577,26 @@ hurt = function(e, dmg) {
   }
   return ok;
 };
-// 末日拯救：敵彈與衝撞傷害 = 單人 × 7
+// 末日拯救：敵彈傷害 = 單人 ×7（一般）/ ×3（精英）/ ×5（Boss），由 coopShotScale 決定；
+// hitPlayer 不再對敵彈重複乘，否則敵彈會變 49x / 9x / 25x，違背「單人 ×N 倍」。
+// 衝撞傷害（18 / 25）在 hitPlayer 內按波次放大：一般 ×7，精英 ×3，Boss ×5。
 eShot = function(x, y, a, sp, r, col, dmg) {
   if (coop.enabled) {
-    dmg = (dmg == null ? 10 : dmg) * COOP_SCALE;
+    dmg = (dmg == null ? 10 : dmg) * coopShotScale;
   }
   return coopOrigEShot(x, y, a, sp, r, col, dmg);
 };
 const coopOrigHitPlayer = hitPlayer;
 hitPlayer = function(dmg) {
-  if (coop.enabled && coop.inGame) dmg = dmg * COOP_SCALE;
+  if (coop.enabled && coop.inGame) {
+    if (coopInEB) return coopOrigHitPlayer(dmg);
+    let s = COOP_SCALE;
+    if (dmg === 25) {
+      if (wave && wave.n === 5) s = COOP_ELITE_SCALE;
+      else if (wave && wave.n === 10) s = COOP_BOSS_SCALE;
+    }
+    dmg = dmg * s;
+  }
   return coopOrigHitPlayer(dmg);
 };
 drawPlayerSide = function() {
@@ -2526,7 +2606,9 @@ drawPlayerSide = function() {
 playerDie = function() {
   if (!coop.enabled) return coopOrigPlayerDie();
   const r = coopOrigPlayerDie();
-  if (P2.dead) return r;
+  // 復活名額未用完時，即使兩人皆陣亡亦先當觀戰等待復活，不直接進 dying / 結算；
+  // 復活名額已用完且兩人皆陣亡，才走原本 dying 流程，由 poll 判失敗。
+  if (P2.dead && coop.reviveUsed) return r;
   coop.deadSpectator = true;
   state = 'play';
   P.dyT = 0;
@@ -2537,7 +2619,12 @@ playerDie = function() {
       if (coop.finishedWave >= 0) coopWritePickDone(coop.finishedWave);
     }
   } catch (e) {}
-  banner('你已陣亡', '隊友仍在戰鬥 · 無法再選擇技能', 'warn', 2600);
+  if (!coop.reviveUsed) {
+    banner('你已陣亡', '30 秒後復活 · 全隊只限復活 1 次', 'warn', 2600);
+    coopScheduleRevive();
+  } else {
+    banner('你已陣亡', '隊友仍在戰鬥 · 無法再選擇技能', 'warn', 2600);
+  }
   return r;
 };
 
